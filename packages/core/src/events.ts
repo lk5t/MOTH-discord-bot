@@ -20,7 +20,8 @@ export type MothEventType =
   | "analytics.tick"
   | "member.joined"
   | "member.left"
-  | "guild.updated";
+  | "guild.updated"
+  | "posts.updated";
 
 export interface MothEvent<T = unknown> {
   type: MothEventType;

@@ -2,6 +2,7 @@ import { type Interaction } from "discord.js";
 import { commandMap, componentMap } from "./commands/index.js";
 import { runCustomSlash } from "./modules/customCommands.js";
 import { handleDmAppeal } from "./modules/appeals.js";
+import { handleModmailInteraction } from "./modules/modmail.js";
 import { hasAccess } from "./lib/permissions.js";
 import { respondError } from "./lib/util.js";
 import { log } from "./context.js";
@@ -10,6 +11,7 @@ import { analytics } from "./modules/analytics.js";
 export async function handleInteraction(i: Interaction): Promise<void> {
   try {
     if (await handleDmAppeal(i)) return;
+    if (await handleModmailInteraction(i)) return;
     if (!i.inCachedGuild()) {
       if (i.isRepliable()) await respondError(i, "MOTH commands only work inside servers.");
       return;

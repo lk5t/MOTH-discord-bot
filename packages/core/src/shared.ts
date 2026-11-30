@@ -11,3 +11,4 @@ export * from "./automation/recipes.js";
 export * from "./setup/packs.js";
 export * from "./architect/index.js";
 export * from "./achievements.js";
+export * from "./feeds.js";

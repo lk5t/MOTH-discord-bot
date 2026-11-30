@@ -220,6 +220,47 @@ export const guildConfigSchema = z.object({
     supportAutoReply: z.boolean().default(false),
   }).prefault({}),
 
+  /** The bot's own presence in this server. */
+  bot: z.object({
+    /** Nickname MOTH uses in this server (empty = its username). */
+    nickname: z.string().max(32).default(""),
+  }).prefault({}),
+
+  /** Image cards for level-ups/rank and welcomes. */
+  cards: z.object({
+    rank: z.boolean().default(true),
+    welcome: z.boolean().default(true),
+    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#DC143C"),
+    welcomeText: z.string().max(80).default("Welcome to {server}"),
+  }).prefault({}),
+
+  /** Reminds bumpers when the server can be bumped again (Disboard). */
+  bump: z.object({
+    enabled: z.boolean().default(false),
+    roleId: optId,
+    message: z.string().max(500).default("⏰ The server can be bumped again — use `/bump`!"),
+    thank: z.boolean().default(true),
+  }).prefault({}),
+
+  counting: z.object({
+    enabled: z.boolean().default(false),
+    channelId: optId,
+    /** Members can't count twice in a row. */
+    alternate: z.boolean().default(true),
+    resetOnMistake: z.boolean().default(true),
+  }).prefault({}),
+
+  /** DM MOTH to reach staff privately. */
+  modmail: z.object({
+    enabled: z.boolean().default(false),
+    /** Staff-only text channel where a thread is opened per member. */
+    channelId: optId,
+    staffRoleIds: ids,
+    pingRoleIds: ids,
+    greeting: z.string().max(1000).default("Thanks for reaching out — the staff team has your message and will reply here."),
+    anonymousStaff: z.boolean().default(false),
+  }).prefault({}),
+
   /** Hands-free maintenance: keeps the server organised, locked and repaired without anyone pressing buttons. */
   autopilot: z.object({
     enabled: z.boolean().default(true),

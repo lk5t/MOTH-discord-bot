@@ -2,21 +2,32 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBu
 import { getGuildConfig, renderTemplate } from "@moth/core";
 import { messagePayload, templateContext, ok, fail, brandEmbed } from "../lib/embeds.js";
 import { env } from "../env.js";
+import { welcomeCard } from "./cards.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
 import { log } from "../context.js";
 
-async function sendTo(guild: Guild, channelId: string | null, payload: Parameters<typeof messagePayload>[0], member: GuildMember | PartialGuildMember) {
+async function sendTo(guild: Guild, channelId: string | null, payload: Parameters<typeof messagePayload>[0], member: GuildMember | PartialGuildMember, withCard = false) {
   if (!channelId) return;
   const ch = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
   if (!ch?.isTextBased() || !("send" in ch)) return;
-  await ch.send(messagePayload(payload, templateContext({ member: member as GuildMember, user: member.user, guild, channel: { id: ch.id, name: ch.name } }))).catch((err) => log.debug({ err }, "welcome send failed"));
+  const msg = messagePayload(payload, templateContext({ member: member as GuildMember, user: member.user, guild, channel: { id: ch.id, name: ch.name } }));
+  if (withCard) {
+    const cfg = await getGuildConfig(guild.id);
+    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, accent: cfg.cards.accentColor }).catch(() => null);
+    if (card) {
+      msg.files = [card];
+      // Show the card inside the welcome embed.
+      if (msg.embeds?.[0]) msg.embeds = [{ ...(msg.embeds[0] as object), image: { url: "attachment://welcome.png" } }];
+    }
+  }
+  await ch.send(msg).catch((err) => log.debug({ err }, "welcome send failed"));
 }
 
 export async function onJoin(member: GuildMember): Promise<void> {
   const cfg = await getGuildConfig(member.guild.id);
   if (cfg.welcome.enabled) {
-    await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member);
+    await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member, cfg.cards.welcome && !member.user.bot);
     if (cfg.welcome.dm.enabled && !member.user.bot) await member.send(messagePayload(cfg.welcome.dm.message, templateContext({ member, guild: member.guild }))).catch(() => undefined);
   }
   if (cfg.verification.enabled && cfg.verification.unverifiedRoleId) await member.roles.add(cfg.verification.unverifiedRoleId, "Awaiting verification").catch(() => undefined);

@@ -15,3 +15,4 @@ export * from "./architect/index.js";
 export * from "./health.js";
 export * from "./db/index.js";
 export * from "./achievements.js";
+export * from "./feeds.js";

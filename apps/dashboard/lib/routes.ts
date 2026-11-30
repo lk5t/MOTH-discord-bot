@@ -8,6 +8,7 @@ import {
   economyAccounts, modCases, publishEvent, renderMessage, roleMenus, securityEvents, ticketPanels, tickets, ticketTranscripts, updateGuildConfig,
   userAchievements, logChange, blueprintSchema, messageTemplateSchema, embedSchema, type GuildConfigSection,
   buildRecipe, suggestions, memberInvites, starboardPosts, tempVoiceChannels, memberBackups, guilds,
+  feeds, scheduledPosts, applicationForms, applications,
 } from "@moth/core";
 import { ApiError, body, json, requireLevel, type GuildCtx } from "./api";
 import { bot } from "./bot";
@@ -341,6 +342,67 @@ r("DELETE", "member-backup", async (ctx) => {
   await audit(ctx, "member-backup.delete");
   return json({ ok: true });
 });
+
+// ───────── Bot tab: updates (feeds), scheduled posts, applications ─────────
+const FEED_KINDS = ["steam", "youtube", "reddit", "github", "rss"] as const;
+const feedBody = z.object({
+  kind: z.enum(FEED_KINDS), source: z.string().min(1).max(500), name: z.string().min(1).max(100), imageUrl: z.string().url().nullable().optional(),
+  channelId: z.string().regex(/^\d{15,22}$/), roleId: z.string().regex(/^\d{15,22}$/).nullable().optional(),
+  message: z.string().max(500).default("{title}"), keywords: z.array(z.string().max(60)).max(20).default([]), updatesOnly: z.boolean().default(true), enabled: z.boolean().default(true),
+});
+r("GET", "feeds", async (ctx) => { requireLevel(ctx, "admin"); return json(await db().select().from(feeds).where(eq(feeds.guildId, ctx.guildId)).orderBy(asc(feeds.createdAt))); });
+r("POST", "feeds/lookup", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const b = await body(ctx.req, z.object({ kind: z.enum(FEED_KINDS), input: z.string().min(1).max(500) }));
+  try { return json(await bot(`/feeds/describe`, { body: b, timeoutMs: 30_000 })); } catch (e) { throw new ApiError(400, (e as Error).message); }
+});
+r("POST", "feeds", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const b = await body(ctx.req, feedBody);
+  const [{ n }] = await db().select({ n: sql<number>`count(*)::int` }).from(feeds).where(eq(feeds.guildId, ctx.guildId));
+  if (n >= 50) throw new ApiError(400, "Up to 50 followed sources per server");
+  const [row] = await db().insert(feeds).values({ ...b, guildId: ctx.guildId }).returning();
+  await audit(ctx, "feed.create", b.name); return json(row);
+});
+r("PATCH", "feeds/:id", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, feedBody.partial()); const [row] = await db().update(feeds).set(b).where(and(eq(feeds.id, ctx.p.id), eq(feeds.guildId, ctx.guildId))).returning(); await audit(ctx, "feed.update", row?.name); return json(row); });
+r("DELETE", "feeds/:id", async (ctx) => { requireLevel(ctx, "admin"); await db().delete(feeds).where(and(eq(feeds.id, ctx.p.id), eq(feeds.guildId, ctx.guildId))); await audit(ctx, "feed.delete", ctx.p.id); return json({ ok: true }); });
+r("POST", "feeds/:id/send-latest", async (ctx) => { requireLevel(ctx, "admin"); try { return json(await bot(`/guilds/${ctx.guildId}/feeds/${ctx.p.id}/send-latest`, { body: {}, timeoutMs: 30_000 })); } catch (e) { throw new ApiError(400, (e as Error).message); } });
+
+const postBody = z.object({
+  name: z.string().min(1).max(100), channelId: z.string().regex(/^\d{15,22}$/), message: messageTemplateSchema,
+  cron: z.string().min(9).max(100).nullable().optional(), runAt: z.coerce.date().nullable().optional(), timezone: z.string().max(60).default("UTC"),
+  pingRoleId: z.string().regex(/^\d{15,22}$/).nullable().optional(), enabled: z.boolean().default(true),
+}).refine((p) => !!p.cron || !!p.runAt, "Choose when to post");
+r("GET", "posts", async (ctx) => { requireLevel(ctx, "admin"); return json(await db().select().from(scheduledPosts).where(eq(scheduledPosts.guildId, ctx.guildId)).orderBy(asc(scheduledPosts.createdAt))); });
+r("POST", "posts", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, postBody); const [row] = await db().insert(scheduledPosts).values({ ...b, cron: b.cron ?? null, runAt: b.runAt ?? null, guildId: ctx.guildId, createdBy: ctx.userId }).returning(); await publishEvent("posts.updated", ctx.guildId, {}, "dashboard"); await audit(ctx, "post.create", b.name); return json(row); });
+r("PATCH", "posts/:id", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const raw = await ctx.req.json().catch(() => ({}));
+  const b = (raw && typeof raw === "object" && "channelId" in raw ? postBody : z.object({ enabled: z.boolean() })).parse(raw);
+  const [row] = await db().update(scheduledPosts).set(b as never).where(and(eq(scheduledPosts.id, ctx.p.id), eq(scheduledPosts.guildId, ctx.guildId))).returning();
+  await publishEvent("posts.updated", ctx.guildId, {}, "dashboard"); return json(row);
+});
+r("DELETE", "posts/:id", async (ctx) => { requireLevel(ctx, "admin"); await db().delete(scheduledPosts).where(and(eq(scheduledPosts.id, ctx.p.id), eq(scheduledPosts.guildId, ctx.guildId))); await publishEvent("posts.updated", ctx.guildId, {}, "dashboard"); return json({ ok: true }); });
+r("POST", "posts/:id/send", async (ctx) => { requireLevel(ctx, "admin"); try { return json(await bot(`/guilds/${ctx.guildId}/posts/${ctx.p.id}/send`, { body: {} })); } catch (e) { throw new ApiError(400, (e as Error).message); } });
+
+const formBody = z.object({
+  name: z.string().min(1).max(100), description: z.string().max(1500).default(""),
+  questions: z.array(z.object({ label: z.string().min(1).max(45), placeholder: z.string().max(100).optional(), long: z.boolean().optional(), required: z.boolean().optional() })).min(1).max(5),
+  reviewChannelId: z.string().regex(/^\d{15,22}$/).nullable().optional(), panelChannelId: z.string().regex(/^\d{15,22}$/).nullable().optional(),
+  acceptRoleIds: z.array(z.string()).default([]), reviewerRoleIds: z.array(z.string()).default([]), cooldownDays: z.number().int().min(0).max(365).default(7), enabled: z.boolean().default(true),
+});
+r("GET", "applications", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const [forms, recent] = await Promise.all([
+    db().select().from(applicationForms).where(eq(applicationForms.guildId, ctx.guildId)).orderBy(asc(applicationForms.createdAt)),
+    db().select().from(applications).where(eq(applications.guildId, ctx.guildId)).orderBy(desc(applications.createdAt)).limit(100),
+  ]);
+  return json({ forms, recent });
+});
+r("POST", "applications", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, formBody); const [row] = await db().insert(applicationForms).values({ ...b, guildId: ctx.guildId }).returning(); await audit(ctx, "application-form.create", b.name); return json(row); });
+r("PATCH", "applications/:id", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, formBody.partial()); const [row] = await db().update(applicationForms).set(b).where(and(eq(applicationForms.id, ctx.p.id), eq(applicationForms.guildId, ctx.guildId))).returning(); return json(row); });
+r("DELETE", "applications/:id", async (ctx) => { requireLevel(ctx, "admin"); await db().delete(applicationForms).where(and(eq(applicationForms.id, ctx.p.id), eq(applicationForms.guildId, ctx.guildId))); return json({ ok: true }); });
+r("POST", "applications/:id/publish", async (ctx) => { requireLevel(ctx, "admin"); try { return json(await bot(`/guilds/${ctx.guildId}/applications/${ctx.p.id}/publish`, { body: {} })); } catch (e) { throw new ApiError(400, (e as Error).message); } });
 
 // ───────── Custom commands ─────────
 async function reserved(): Promise<Set<string>> { return new Set(await bot<string[]>("/commands/builtin").catch(() => [])); }

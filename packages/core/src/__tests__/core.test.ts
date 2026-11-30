@@ -322,3 +322,27 @@ test("layout positions make Discord show exactly the requested order", async () 
   ]);
   assert.equal(new Set(pos.map((p) => p.channel)).size, ch.length, "every channel gets a position");
 });
+
+test("feed reader handles RSS, Atom (escaped HTML), Steam BBCode and keyword filters", async () => {
+  const { parseFeed, parseSteamNews, normaliseFeedSource, matchesKeywords } = await import("../feeds.js");
+  const rss = `<?xml version="1.0"?><rss><channel><title>Patch &amp; News</title><item><title><![CDATA[Update 1.2 — new map]]></title><link>https://game.example/1-2</link><guid>abc</guid><description>&lt;p&gt;Fixed &lt;b&gt;crashes&lt;/b&gt;&lt;/p&gt;</description><enclosure url="https://img.example/a.png" type="image/png"/></item></channel></rss>`;
+  const r = parseFeed(rss);
+  assert.equal(r.title, "Patch & News");
+  assert.deepEqual([r.items[0].id, r.items[0].title, r.items[0].url, r.items[0].summary, r.items[0].image], ["abc", "Update 1.2 — new map", "https://game.example/1-2", "Fixed crashes", "https://img.example/a.png"]);
+  const atom = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Releases</title><entry><id>tag:x,1</id><title>v2.0</title><link rel="alternate" href="https://gh.example/v2"/><content type="html">&lt;h3&gt;Notable&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Faster&lt;/li&gt;&lt;/ul&gt;</content></entry></feed>`;
+  const a = parseFeed(atom);
+  assert.equal(a.items[0].url, "https://gh.example/v2");
+  assert.equal(a.items[0].summary, "Notable\n• Faster");
+  const steam = { appnews: { newsitems: [
+    { gid: "1", title: "Game Update", url: "u", contents: "[h3]MAPS[/h3][list][*]Fixed a bug[/*][*]New skin[/*][/list]", date: 1700000000, feedname: "steam_community_announcements", feed_type: 1, tags: ["patchnotes"] },
+    { gid: "2", title: "Winter Sale is here", url: "u2", contents: "Save 50%", date: 1700000001, feedname: "steam_community_announcements", feed_type: 1 },
+  ] } };
+  const only = parseSteamNews(steam, true);
+  assert.deepEqual(only.map((i) => i.id), ["1"]);
+  assert.equal(only[0].summary, "MAPS\n• Fixed a bug\n• New skin");
+  assert.equal(parseSteamNews(steam, false).length, 2);
+  assert.equal(normaliseFeedSource("steam", "https://store.steampowered.com/app/730/CS2/").source, "730");
+  assert.equal(normaliseFeedSource("github", "https://github.com/nodejs/node").source, "nodejs/node");
+  assert.equal(normaliseFeedSource("reddit", "r/gaming").source, "gaming");
+  assert.ok(matchesKeywords(only[0], ["skin"]) && !matchesKeywords(only[0], ["season"]) && matchesKeywords(only[0], []));
+});

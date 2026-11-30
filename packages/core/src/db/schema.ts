@@ -507,3 +507,89 @@ export const memberBackups = pgTable("member_backups", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [primaryKey({ columns: [t.guildId, t.userId] })]);
+
+// ───────── Bot tab: updates, scheduled posts, applications, modmail ─────────
+
+/** Followed sources (Steam game news, YouTube, Reddit, GitHub releases, any RSS/Atom feed). */
+export const feeds = pgTable("feeds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  guildId: text("guild_id").notNull(),
+  kind: text("kind").$type<"steam" | "youtube" | "reddit" | "github" | "rss">().notNull(),
+  /** Steam app id, YouTube channel id, subreddit, owner/repo, or feed URL. */
+  source: text("source").notNull(),
+  name: text("name").notNull(),
+  imageUrl: text("image_url"),
+  channelId: text("channel_id").notNull(),
+  roleId: text("role_id"),
+  message: text("message").notNull().default("{title}"),
+  keywords: jsonb("keywords").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Steam only: post patch notes / updates only (not every news item). */
+  updatesOnly: boolean("updates_only").notNull().default(true),
+  enabled: boolean("enabled").notNull().default(true),
+  seen: jsonb("seen").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  primed: boolean("primed").notNull().default(false),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastPostAt: timestamp("last_post_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+}, (t) => [index("feeds_guild").on(t.guildId)]);
+
+export const scheduledPosts = pgTable("scheduled_posts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  guildId: text("guild_id").notNull(),
+  name: text("name").notNull(),
+  channelId: text("channel_id").notNull(),
+  message: jsonb("message").notNull(),
+  /** Repeating schedule (cron) — or a one-off `runAt`. */
+  cron: text("cron"),
+  runAt: timestamp("run_at", { withTimezone: true }),
+  timezone: text("timezone").notNull().default("UTC"),
+  pingRoleId: text("ping_role_id"),
+  enabled: boolean("enabled").notNull().default(true),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  createdBy: text("created_by"),
+  createdAt: createdAt(),
+}, (t) => [index("scheduled_posts_guild").on(t.guildId)]);
+
+export type ApplicationQuestion = { label: string; placeholder?: string; long?: boolean; required?: boolean };
+export const applicationForms = pgTable("application_forms", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  guildId: text("guild_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  questions: jsonb("questions").$type<ApplicationQuestion[]>().notNull(),
+  reviewChannelId: text("review_channel_id"),
+  panelChannelId: text("panel_channel_id"),
+  panelMessageId: text("panel_message_id"),
+  acceptRoleIds: jsonb("accept_role_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  reviewerRoleIds: jsonb("reviewer_role_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  cooldownDays: integer("cooldown_days").notNull().default(7),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [index("application_forms_guild").on(t.guildId)]);
+
+export const applications = pgTable("applications", {
+  id: serial("id").primaryKey(),
+  guildId: text("guild_id").notNull(),
+  formId: uuid("form_id").notNull().references(() => applicationForms.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  username: text("username").notNull(),
+  answers: jsonb("answers").$type<{ question: string; answer: string }[]>().notNull(),
+  status: text("status").$type<"pending" | "accepted" | "denied">().notNull().default("pending"),
+  reviewerId: text("reviewer_id"),
+  reason: text("reason"),
+  messageId: text("message_id"),
+  createdAt: createdAt(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+}, (t) => [index("applications_guild").on(t.guildId, t.status), index("applications_user").on(t.guildId, t.userId)]);
+
+export const modmailThreads = pgTable("modmail_threads", {
+  id: serial("id").primaryKey(),
+  guildId: text("guild_id").notNull(),
+  userId: text("user_id").notNull(),
+  threadId: text("thread_id").notNull(),
+  status: text("status").$type<"open" | "closed">().notNull().default("open"),
+  messages: integer("messages").notNull().default(0),
+  createdAt: createdAt(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, (t) => [index("modmail_user").on(t.userId, t.status), uniqueIndex("modmail_thread").on(t.threadId)]);

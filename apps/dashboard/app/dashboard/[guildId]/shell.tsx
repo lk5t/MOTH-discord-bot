@@ -11,7 +11,7 @@ type Nav = { key: string; label: string };
 const GROUPS: { label: string; keys: string[] }[] = [
   { label: "Server", keys: ["overview", "setup", "architect", "analytics"] },
   { label: "Protection", keys: ["moderation", "security"] },
-  { label: "Engage", keys: ["tools", "tickets", "automation", "commands", "members"] },
+  { label: "Engage", keys: ["bot", "tools", "tickets", "automation", "commands", "members"] },
   { label: "Configure", keys: ["ai", "settings", "system"] },
 ];
 

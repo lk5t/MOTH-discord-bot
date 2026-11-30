@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@moth/core": "1.0.0",
+    "@napi-rs/canvas": "0.1.80",
     "croner": "^11.0.1",
     "discord.js": "^14.28.1",
     "drizzle-orm": "^0.45.4",

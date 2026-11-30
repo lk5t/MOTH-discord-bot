@@ -22,6 +22,8 @@ import { getGuildConfig } from "@moth/core";
 import * as serverLogs from "./modules/serverLogs.js";
 import { loadTempVoice, onTempVoiceDeleted, onTempVoiceState } from "./modules/tempVoice.js";
 import { handleSuggestionMessage } from "./modules/suggestions.js";
+import { applyNickname, handleBump, handleCounting, loadScheduledPosts } from "./modules/botTools.js";
+import { handleModmailDM, handleModmailStaff } from "./modules/modmail.js";
 import { dehoist, rememberRoles, restoreRoles, scheduleAutopilot, welcomeNewGuild } from "./modules/autopilot.js";
 import { onStarboardReaction } from "./modules/starboard.js";
 import { applyChannelRules, handleSticky, refreshStickies, updateStatsChannels } from "./modules/channelTools.js";
@@ -72,6 +74,8 @@ client.once(Events.ClientReady, async (c) => {
   analytics.start();
   startScheduler();
   await loadTempVoice().catch((err) => log.warn({ err }, "temp voice recovery failed"));
+  await loadScheduledPosts().catch((err) => log.warn({ err }, "scheduled posts failed to load"));
+  for (const g of c.guilds.cache.values()) void applyNickname(g);
   for (const g of c.guilds.cache.values()) void serverLogs.cacheInvites(g);
   for (const g of c.guilds.cache.values()) void relaxOldSecurityDefaults(g.id).then((done) => done && log.info({ guild: g.id }, "moved to the lenient security defaults")).catch(() => undefined);
   runtime.ready = true;
@@ -84,17 +88,23 @@ client.on(Events.GuildUpdate, (_o, g) => void register(g));
 client.on(Events.InteractionCreate, (i) => void handleInteraction(i));
 
 client.on(Events.MessageCreate, async (message) => {
-  if (!message.inGuild()) return;
+  if (!message.inGuild()) {
+    if (message.channel.isDMBased() && !message.author.bot) void handleModmailDM(message).catch((err) => log.warn({ err }, "modmail DM failed"));
+    return;
+  }
   try {
     analytics.message(message.guildId, message.channelId, message.author.id);
     void handleSticky(message);
     if (message.author.bot) {
+      void handleBump(message).catch(() => undefined);
       // Bot messages can still trigger automations that opt in (e.g. bump reminders).
       void fireAutomations(message.guild, "message", { member: message.member, message, channel: message.channel });
       return;
     }
     if (await checkMessage(message)) return; // removed by automod
     if (await handleSuggestionMessage(message)) return;
+    if (await handleCounting(message)) return;
+    if (await handleModmailStaff(message)) return;
     if (await applyChannelRules(message)) return;
     void trackTicketActivity(message);
     void handleMessageXp(message);
@@ -220,9 +230,10 @@ events.on((e) => {
   if (e.type === "config.updated") {
     invalidateGuildConfig(e.guildId);
     const g = client.guilds.cache.get(e.guildId);
-    if (g) setTimeout(() => { void refreshStickies(g).catch(() => undefined); void updateStatsChannels(g).catch(() => undefined); }, 1500);
+    if (g) setTimeout(() => { void refreshStickies(g).catch(() => undefined); void updateStatsChannels(g).catch(() => undefined); void applyNickname(g); }, 1500);
   }
   if (e.type === "automations.updated") invalidateAutomations(e.guildId);
+  if (e.type === "posts.updated") void loadScheduledPosts(e.guildId);
   if (e.type === "commands.updated") {
     invalidateCustomCommands(e.guildId);
     const g = client.guilds.cache.get(e.guildId);

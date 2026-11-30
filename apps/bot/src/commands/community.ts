@@ -6,6 +6,7 @@ import { claimDaily, getAccount, transfer, addCurrency } from "../modules/econom
 import { startGiveaway, endGiveaway } from "../modules/giveaways.js";
 import { createPoll } from "../modules/polls.js";
 import { checkAchievements } from "../modules/achievements.js";
+import { rankCard } from "../modules/cards.js";
 import { brandEmbed, ok, fail } from "../lib/embeds.js";
 import { hasAccess } from "../lib/permissions.js";
 
@@ -20,7 +21,15 @@ export const communityCommands: SlashCommand[] = [
       const [row] = await db.select().from(memberLevels).where(and(eq(memberLevels.guildId, i.guildId), eq(memberLevels.userId, u.id)));
       const xp = row?.xp ?? 0; const l = levelFromXp(xp);
       const [{ rank }] = await db.select({ rank: sql<number>`count(*) + 1` }).from(memberLevels).where(and(eq(memberLevels.guildId, i.guildId), sql`${memberLevels.xp} > ${xp}`));
-      await i.reply({ embeds: [brandEmbed(`${u.username} · Level ${l.level}`, `**Rank:** #${rank}\n**XP:** ${l.current} / ${l.needed}\n\`${bar(l.current, l.needed)}\`\n**Messages:** ${row?.messages ?? 0} · **Voice:** ${Math.round((row?.voiceMinutes ?? 0) / 60)}h`).setThumbnail(u.displayAvatarURL())] });
+      const cfg = await getGuildConfig(i.guildId);
+      if (cfg.cards.rank) {
+        await i.deferReply();
+        const member = await i.guild.members.fetch(u.id).catch(() => null);
+        const card = await rankCard({ name: member?.displayName ?? u.username, avatarUrl: u.displayAvatarURL({ extension: "png", size: 256 }), level: l.level, rank: Number(rank), current: l.current, needed: l.needed, totalXp: xp, accent: cfg.cards.accentColor }).catch(() => null);
+        if (card) return void i.editReply({ files: [card] });
+      }
+      const reply = (o: Parameters<typeof i.reply>[0] & object) => (i.deferred ? i.editReply(o as never) : i.reply(o));
+      await reply({ embeds: [brandEmbed(`${u.username} · Level ${l.level}`, `**Rank:** #${rank}\n**XP:** ${l.current} / ${l.needed}\n\`${bar(l.current, l.needed)}\`\n**Messages:** ${row?.messages ?? 0} · **Voice:** ${Math.round((row?.voiceMinutes ?? 0) / 60)}h`).setThumbnail(u.displayAvatarURL())] });
     },
   },
   {

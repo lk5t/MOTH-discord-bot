@@ -11,6 +11,8 @@ import { createBackup, pruneBackups } from "./backups.js";
 import { resumeAutomation } from "./automation.js";
 import { updateStatsChannels } from "./channelTools.js";
 import { autopilotSweep, pruneSavedRoles } from "./autopilot.js";
+import { pollFeeds } from "./feeds.js";
+import { sendBumpReminder } from "./botTools.js";
 
 /** Durable job runner (jobs live in Postgres, so they survive restarts) + periodic maintenance. */
 async function runDueJobs() {
@@ -28,6 +30,8 @@ async function runDueJobs() {
         const ch = await guild.channels.fetch(p.channelId).catch(() => null);
         await ch?.delete("Ticket closed").catch(() => undefined);
         await db.update(tickets).set({ status: "archived", channelId: null }).where(eq(tickets.id, p.ticketId));
+      } else if (job.kind === "bump-reminder") {
+        await sendBumpReminder(guild, p.channelId);
       } else if (job.kind === "automation-resume") {
         // Mark done first: a resumed run must never execute twice.
         await db.update(scheduledJobs).set({ done: true }).where(eq(scheduledJobs.id, job.id));
@@ -50,6 +54,7 @@ export function startScheduler(): void {
     new Cron("15 * * * * *", { protect: true }, safe("raid-recovery", async () => runtime.client && recoverExpiredRaids(runtime.client.guilds.cache))),
     new Cron("*/10 * * * *", { protect: true }, safe("stats-channels", () => updateStatsChannels())),
     new Cron("7,37 * * * *", { protect: true }, safe("autopilot", autopilotSweep)),
+    new Cron("30 */2 * * * *", { protect: true }, safe("feeds", pollFeeds)),
     new Cron("41 4 * * *", { protect: true }, safe("saved-roles", pruneSavedRoles)),
     new Cron("*/5 * * * *", { protect: true }, safe("maintenance", async () => {
       await expireTimeoutCases();

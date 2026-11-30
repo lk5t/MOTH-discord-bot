@@ -5,6 +5,7 @@ const base = (d: React.ReactNode) => function Icon(p: SVGProps<SVGSVGElement>) {
 };
 
 export const I = {
+  bot: base(<><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4" /><circle cx="12" cy="3" r="1" /><path d="M9 13h.01M15 13h.01M9.5 17h5" /></>),
   setup: base(<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />),
   tools: base(<><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.6-.7-.7-2.6 2.8-2.2Z" /></>),
   book: base(<><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14Z" /><path d="M20 17v4H6.5A2.5 2.5 0 0 1 4 18.5" /></>),

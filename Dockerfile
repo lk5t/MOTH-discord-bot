@@ -32,6 +32,8 @@ RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund 
 # ─── Bot (its image also runs database migrations) ───
 FROM ${NODE_IMAGE} AS bot
 ENV NODE_ENV=production
+# A font for rank/welcome image cards (~1 MB).
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=bot-deps --chown=node:node /app/node_modules ./node_modules

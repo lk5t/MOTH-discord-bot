@@ -1,4 +1,7 @@
 import { runSetup } from "../modules/setup.js";
+import { describeSource, sendLatest } from "../modules/feeds.js";
+import { sendScheduledPost } from "../modules/botTools.js";
+import { publishApplicationPanel } from "../modules/applications.js";
 import { lastAutopilotRun, runAutopilot } from "../modules/autopilot.js";
 import { grant } from "../modules/welcome.js";
 import { backupCount, pullStatus, startPull } from "../modules/memberBackup.js";
@@ -8,7 +11,7 @@ import { ChannelType, PermissionFlagsBits, type Guild } from "discord.js";
 import { z } from "zod";
 import {
   analyzeServer, automationSchema, automations, generateAutomation, generateCommand,
-  getDb, getGuildConfig, messageTemplateSchema, recordAIUsage, resolveAIClient, safeEqual, publishEvent, AIClient, decryptSecret, aiProviders,
+  getDb, scheduledPosts, getGuildConfig, messageTemplateSchema, recordAIUsage, resolveAIClient, safeEqual, publishEvent, AIClient, decryptSecret, aiProviders,
 } from "@moth/core";
 import { and, eq } from "drizzle-orm";
 import { env } from "../env.js";
@@ -169,6 +172,15 @@ route("GET", "/v1/guilds/:guildId/member-pull", async ({ guild }) => ({ status: 
 route("POST", "/v1/guilds/:guildId/member-pull", async ({ guild, body }) => startPull(guild, String(body.sourceGuildId)));
 route("POST", "/v1/guilds/:guildId/autopilot/run", async ({ guild }) => runAutopilot(guild, "run from the dashboard", true));
 route("GET", "/v1/guilds/:guildId/autopilot", async ({ guild }) => ({ last: await lastAutopilotRun(guild.id) }));
+route("POST", "/v1/feeds/describe", async ({ body }) => describeSource(String(body.kind) as never, String(body.input ?? "")), false);
+route("POST", "/v1/guilds/:guildId/feeds/:feedId/send-latest", async ({ guild, params }) => sendLatest(guild, params.feedId));
+route("POST", "/v1/guilds/:guildId/posts/:postId/send", async ({ guild, params }) => {
+  const [p] = await getDb().select().from(scheduledPosts).where(and(eq(scheduledPosts.id, params.postId), eq(scheduledPosts.guildId, guild.id)));
+  if (!p) throw new Error("Post not found");
+  await sendScheduledPost(guild, { ...p, cron: p.cron ?? "manual" });
+  return { ok: true };
+});
+route("POST", "/v1/guilds/:guildId/applications/:formId/publish", async ({ guild, params }) => publishApplicationPanel(guild, params.formId));
 route("POST", "/v1/guilds/:guildId/setup", async ({ guild, body }) => runSetup(guild, Array.isArray(body.packs) ? body.packs.map(String) : [], { dry: !!body.dry, actorId: body.actorId ? String(body.actorId) : null }));
 route("GET", "/v1/guilds/:guildId/stats-preview", async ({ guild }) => statsValues(guild));
 route("POST", "/v1/guilds/:guildId/commands/sync", async ({ guild }) => ({ registered: await syncGuildCommands(guild) }));

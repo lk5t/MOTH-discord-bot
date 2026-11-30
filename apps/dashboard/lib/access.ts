@@ -66,6 +66,7 @@ export const SECTIONS = [
   { key: "overview", label: "Overview", level: "viewer" },
   { key: "setup", label: "Quick Setup", level: "admin" },
   { key: "tools", label: "Server Tools", level: "admin" },
+  { key: "bot", label: "Bot", level: "admin" },
   { key: "architect", label: "Architect", level: "admin" },
   { key: "moderation", label: "Moderation", level: "moderator" },
   { key: "security", label: "Security", level: "moderator" },
