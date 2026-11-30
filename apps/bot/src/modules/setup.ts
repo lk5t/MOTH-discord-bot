@@ -1,6 +1,6 @@
 import { ChannelType, OverwriteType, PermissionFlagsBits, type Guild, type GuildBasedChannel, type OverwriteResolvable, type Role } from "discord.js";
 import { eq } from "drizzle-orm";
-import { getDb, getGuildConfig, normaliseName, setupPack, ticketPanels, updateGuildConfig, type PackChannel, type PackIds, type SetupPack } from "@moth/core";
+import { feature, getDb, getGuildConfig, normaliseName, setupPack, ticketPanels, updateGuildConfig, type PackChannel, type PackIds, type SetupPack } from "@moth/core";
 import { publishVerification } from "./welcome.js";
 import { publishPanel } from "./tickets.js";
 import { createBackup } from "./backups.js";
@@ -147,18 +147,36 @@ export async function gateUnverified(guild: Guild, verifiedRoleId: string, verif
 }
 
 /** Preview (dry) or apply setup packs. */
-export async function runSetup(guild: Guild, packKeys: string[], opts: { actorId?: string | null; dry?: boolean } = {}): Promise<SetupResult> {
+export async function runSetup(guild: Guild, packKeys: string[], opts: { actorId?: string | null; dry?: boolean; skipBackup?: boolean } = {}): Promise<SetupResult> {
   const out: SetupResult = { items: [], notes: [], errors: [] };
   // Verification runs last so channels created by the other packs are locked behind it too.
   const packs = [...new Set(packKeys)].map((k) => setupPack(k)).filter((p): p is SetupPack => !!p).sort((a, b) => Number(a.key === "verification") - Number(b.key === "verification"));
   if (!packs.length) throw new Error("Choose at least one setup pack.");
   const me = guild.members.me;
   if (!opts.dry && !me?.permissions.has([PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles])) throw new Error("MOTH needs the Manage Channels and Manage Roles permissions to run setup.");
-  if (!opts.dry) out.backupId = await createBackup(guild, "Before Quick Setup", "manual", opts.actorId ?? null).catch(() => undefined);
+  if (!opts.dry && !opts.skipBackup) out.backupId = await createBackup(guild, "Before Quick Setup", "manual", opts.actorId ?? null).catch(() => undefined);
   for (const pack of packs) {
     try { await runPack(guild, pack, opts.actorId ?? null, !!opts.dry, out); }
     catch (err) { log.warn({ err, guild: guild.id, pack: pack.key }, "setup pack failed"); out.errors.push(`${pack.name}: ${(err as Error).message}`); }
   }
   if (!opts.dry) await refreshStickies(guild).catch(() => undefined);
   return out;
+}
+
+/**
+ * Features page switch. On: create whatever the feature needs (via its packs)
+ * and enable it. Off: just disable it — channels and settings are kept so
+ * switching back on is instant.
+ */
+export async function setFeature(guild: Guild, key: string, on: boolean, actorId: string | null): Promise<SetupResult & { on: boolean }> {
+  const f = feature(key);
+  if (!f) throw new Error("Unknown feature");
+  const out: SetupResult = { items: [], notes: [], errors: [] };
+  if (on) {
+    if (f.packs?.length) Object.assign(out, await runSetup(guild, f.packs, { actorId, skipBackup: true }));
+    if (f.on) await updateGuildConfig(guild.id, f.on(await getGuildConfig(guild.id)), { actorId, source: "dashboard" });
+  } else {
+    await updateGuildConfig(guild.id, f.off(await getGuildConfig(guild.id)), { actorId, source: "dashboard" });
+  }
+  return { ...out, on: f.isOn(await getGuildConfig(guild.id)) };
 }

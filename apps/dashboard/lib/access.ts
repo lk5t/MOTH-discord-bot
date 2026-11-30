@@ -64,6 +64,7 @@ export function invalidateAccess(guildId: string) {
 /** Section → minimum level. Drives navigation and API checks. */
 export const SECTIONS = [
   { key: "overview", label: "Overview", level: "viewer" },
+  { key: "features", label: "Features", level: "admin" },
   { key: "setup", label: "Quick Setup", level: "admin" },
   { key: "tools", label: "Server Tools", level: "admin" },
   { key: "bot", label: "Bot", level: "admin" },

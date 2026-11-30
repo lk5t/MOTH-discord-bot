@@ -1,0 +1,57 @@
+import type { GuildConfig } from "../guild-config.js";
+
+/**
+ * Every MOTH feature as a simple on/off switch. Turning one on runs its packs
+ * (creating any channels/roles it needs) and applies `on`; turning it off
+ * applies `off`. Pure + browser-safe: the dashboard renders this list.
+ */
+export interface FeatureDef {
+  key: string;
+  name: string;
+  icon: string;
+  description: string;
+  category: "Protection" | "Welcome & members" | "Community" | "Engagement" | "Support" | "Automation";
+  isOn(c: GuildConfig): boolean;
+  /** Setup packs that create what the feature needs (channels, roles, panels). */
+  packs?: string[];
+  on?(c: GuildConfig): Partial<Record<keyof GuildConfig, unknown>>;
+  off(c: GuildConfig): Partial<Record<keyof GuildConfig, unknown>>;
+  /** Where its detailed settings live: "section" or "section#tab". */
+  settings: string;
+  /** Shown under the switch when on — what to tell members. */
+  hint?: string;
+}
+
+export const FEATURES: FeatureDef[] = [
+  // Protection
+  { key: "automod", name: "Auto-moderation", icon: "🧹", category: "Protection", description: "Removes spam, mass mentions, invite links and duplicate messages automatically.", isOn: (c) => c.automod.enabled, on: () => ({ automod: { enabled: true } }), off: () => ({ automod: { enabled: false } }), settings: "moderation" },
+  { key: "antiraid", name: "Raid & nuke protection", icon: "🛡️", category: "Protection", description: "Spots join floods and mass deletions and responds gently — staff are alerted, suspicious joiners paused.", isOn: (c) => c.security.enabled && c.security.antiNuke.enabled, on: (c) => ({ security: { enabled: true, antiNuke: { ...c.security.antiNuke, enabled: true } } }), off: () => ({ security: { enabled: false } }), settings: "security" },
+  { key: "logs", name: "Server logs", icon: "📋", category: "Protection", description: "Logs deleted & edited messages, joins, leaves, role and channel changes — with who did it.", isOn: (c) => c.logging.enabled && !!(c.general.logChannelId || c.logging.messageChannelId), packs: ["logs"], off: () => ({ logging: { enabled: false } }), settings: "tools" },
+  { key: "verification", name: "Verification gate", icon: "✅", category: "Protection", description: "New members only see #verify until they press Verify with Discord — which also backs them up so you can restore them later.", isOn: (c) => c.verification.enabled, packs: ["verification"], off: () => ({ verification: { enabled: false } }), settings: "security" },
+  // Welcome & members
+  { key: "welcome", name: "Welcome messages", icon: "👋", category: "Welcome & members", description: "Greets new members with a welcome card and gives them the Member role.", isOn: (c) => c.welcome.enabled, packs: ["welcome"], off: () => ({ welcome: { enabled: false }, goodbye: { enabled: false } }), settings: "automation" },
+  { key: "restoreRoles", name: "Roles back on rejoin", icon: "🔁", category: "Welcome & members", description: "Members who leave and come back get their roles back (never staff roles).", isOn: (c) => c.autopilot.enabled && c.autopilot.restoreRoles, on: (c) => ({ autopilot: { ...c.autopilot, enabled: true, restoreRoles: true } }), off: (c) => ({ autopilot: { ...c.autopilot, restoreRoles: false } }), settings: "setup" },
+  { key: "invites", name: "Invite tracking", icon: "🔗", category: "Welcome & members", description: "Records which invite each member used. /invites leaderboard shows top inviters.", isOn: (c) => c.logging.inviteTracking, on: () => ({ logging: { inviteTracking: true } }), off: () => ({ logging: { inviteTracking: false } }), settings: "tools" },
+  // Community
+  { key: "leveling", name: "Levels & rank cards", icon: "🏆", category: "Community", description: "Members earn XP for chatting and voice. /rank shows a rank card image.", isOn: (c) => c.leveling.enabled, on: () => ({ leveling: { enabled: true }, cards: { rank: true } }), off: () => ({ leveling: { enabled: false } }), settings: "settings" },
+  { key: "suggestions", name: "Suggestions", icon: "💡", category: "Community", description: "Members post ideas in #suggestions, everyone votes, staff approve or deny.", isOn: (c) => c.suggestions.enabled, packs: ["suggestions"], off: () => ({ suggestions: { enabled: false } }), settings: "tools", hint: "Members just type an idea in #suggestions." },
+  { key: "starboard", name: "Starboard", icon: "⭐", category: "Community", description: "Messages that get 3+ ⭐ are reposted to #starboard.", isOn: (c) => c.starboard.enabled, packs: ["starboard"], off: () => ({ starboard: { enabled: false } }), settings: "tools" },
+  { key: "voice", name: "Join-to-create voice", icon: "🔊", category: "Community", description: "Join “➕ Create a room” to get your own voice channel; it disappears when empty.", isOn: (c) => c.tempVoice.enabled, packs: ["voice"], off: () => ({ tempVoice: { enabled: false } }), settings: "tools" },
+  { key: "stats", name: "Live stats channels", icon: "📊", category: "Community", description: "Member and boost counters at the top of the server.", isOn: (c) => c.statsChannels.length > 0, packs: ["stats"], off: () => ({ statsChannels: [] }), settings: "tools" },
+  // Engagement
+  { key: "economy", name: "Economy & daily rewards", icon: "🪙", category: "Engagement", description: "Coins for chatting, /daily streaks and a role shop.", isOn: (c) => c.economy.enabled, on: () => ({ economy: { enabled: true } }), off: () => ({ economy: { enabled: false } }), settings: "settings" },
+  { key: "achievements", name: "Achievements", icon: "🎖️", category: "Engagement", description: "Badges for milestones, shown on /profile.", isOn: (c) => c.achievements.enabled, on: () => ({ achievements: { enabled: true } }), off: () => ({ achievements: { enabled: false } }), settings: "settings" },
+  { key: "counting", name: "Counting channel", icon: "🔢", category: "Engagement", description: "A #counting channel game with a record score.", isOn: (c) => c.counting.enabled, packs: ["counting"], off: () => ({ counting: { enabled: false } }), settings: "bot" },
+  { key: "bump", name: "Bump reminders", icon: "🔔", category: "Engagement", description: "Thanks Disboard bumpers and reminds everyone 2 hours later.", isOn: (c) => c.bump.enabled, on: () => ({ bump: { enabled: true } }), off: () => ({ bump: { enabled: false } }), settings: "bot" },
+  { key: "giveaways", name: "Giveaways & polls", icon: "🎉", category: "Engagement", description: "/giveaway and /poll for staff.", isOn: (c) => c.community.giveawaysEnabled || c.community.pollsEnabled, on: () => ({ community: { giveawaysEnabled: true, pollsEnabled: true } }), off: () => ({ community: { giveawaysEnabled: false, pollsEnabled: false } }), settings: "settings" },
+  { key: "ai", name: "AI chat for members", icon: "✨", category: "Engagement", description: "Members can /ask MOTH or @mention it. Uses your AI setup.", isOn: (c) => c.ai.enabled, on: () => ({ ai: { enabled: true } }), off: () => ({ ai: { enabled: false } }), settings: "ai" },
+  // Support
+  { key: "tickets", name: "Support tickets", icon: "🎫", category: "Support", description: "An #open-a-ticket panel opens private channels with staff, with transcripts.", isOn: (c) => c.tickets.enabled, packs: ["support"], off: () => ({ tickets: { enabled: false } }), settings: "tickets" },
+  { key: "modmail", name: "Modmail", icon: "📨", category: "Support", description: "Members DM MOTH to reach staff; each conversation becomes a private thread.", isOn: (c) => c.modmail.enabled, packs: ["modmail"], off: () => ({ modmail: { enabled: false } }), settings: "bot", hint: "Tell members: “DM @MOTH to contact staff”." },
+  // Automation
+  { key: "autopilot", name: "Autopilot", icon: "🤖", category: "Automation", description: "Keeps the layout organised, locks new channels behind verification and repairs deleted panels and log channels.", isOn: (c) => c.autopilot.enabled, on: (c) => ({ autopilot: { ...c.autopilot, enabled: true } }), off: (c) => ({ autopilot: { ...c.autopilot, enabled: false } }), settings: "setup" },
+  { key: "backups", name: "Daily backups", icon: "💾", category: "Automation", description: "Backs up roles, channels, permissions and settings every night.", isOn: (c) => c.backups.autoDaily, on: () => ({ backups: { autoDaily: true } }), off: () => ({ backups: { autoDaily: false } }), settings: "settings" },
+];
+
+export const FEATURE_CATEGORIES = [...new Set(FEATURES.map((f) => f.category))];
+export const feature = (key: string) => FEATURES.find((f) => f.key === key);

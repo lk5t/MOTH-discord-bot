@@ -1,4 +1,4 @@
-import { runSetup } from "../modules/setup.js";
+import { runSetup, setFeature } from "../modules/setup.js";
 import { describeSource, sendLatest } from "../modules/feeds.js";
 import { sendScheduledPost } from "../modules/botTools.js";
 import { publishApplicationPanel } from "../modules/applications.js";
@@ -181,6 +181,7 @@ route("POST", "/v1/guilds/:guildId/posts/:postId/send", async ({ guild, params }
   return { ok: true };
 });
 route("POST", "/v1/guilds/:guildId/applications/:formId/publish", async ({ guild, params }) => publishApplicationPanel(guild, params.formId));
+route("POST", "/v1/guilds/:guildId/features/:key", async ({ guild, params, body }) => setFeature(guild, params.key, !!body.on, body.actorId ? String(body.actorId) : null));
 route("POST", "/v1/guilds/:guildId/setup", async ({ guild, body }) => runSetup(guild, Array.isArray(body.packs) ? body.packs.map(String) : [], { dry: !!body.dry, actorId: body.actorId ? String(body.actorId) : null }));
 route("GET", "/v1/guilds/:guildId/stats-preview", async ({ guild }) => statsValues(guild));
 route("POST", "/v1/guilds/:guildId/commands/sync", async ({ guild }) => ({ registered: await syncGuildCommands(guild) }));

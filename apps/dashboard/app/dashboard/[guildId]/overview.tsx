@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo } from "react";
-import { setupRecommendations } from "@moth/core/shared";
+import { FEATURES, setupRecommendations } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
 import { fmtNum, timeAgo, useApi, useLive } from "@/components/hooks";
 import { Card, Chip, Empty, PageHead, Skeleton, Stat } from "@/components/ui";
@@ -25,14 +25,32 @@ export function OverviewView() {
   const d = q.data;
   const hourly = d?.hourly ?? [];
   const cfg = useGuildConfig();
-  const recs = useMemo(() => (cfg.config && can("admin") ? setupRecommendations(cfg.config).filter((r) => r.severity !== "low") : []), [cfg.config, can]);
+  const allRecs = useMemo(() => (cfg.config && can("admin") ? setupRecommendations(cfg.config) : []), [cfg.config, can]);
+  const recs = allRecs.filter((r) => r.severity !== "low");
+  const score = Math.max(0, 100 - allRecs.reduce((n, r) => n + (r.severity === "high" ? 20 : r.severity === "medium" ? 10 : 3), 0));
+  const featuresOn = cfg.config ? FEATURES.filter((f) => f.isOn(cfg.config!)).length : 0;
   return (
     <>
-      <PageHead title={d?.live?.name ?? "Overview"} description="Live server statistics and recent activity." actions={can("admin") && <Link className="btn primary" href={`/dashboard/${guildId}/architect`}><I.sparkles /> Open Architect</Link>} />
+      <PageHead title={d?.live?.name ?? "Overview"} description="Live server statistics and recent activity." />
       {(d?.state?.raidMode || d?.state?.lockdown) && <Card accent className="mb"><div className="row"><I.alert style={{ color: "var(--crimson)", width: 20 }} /><b>{d.state.raidMode ? "Raid mode is active" : "Server is in lockdown"}</b><span className="muted">— go to Security to review or lift it.</span></div></Card>}
       {d?.live && !d.live.botPermissions.administrator && !(d.live.botPermissions.manageRoles && d.live.botPermissions.manageChannels) && <Card className="mb"><div className="row"><Chip tone="warn">Permissions</Chip><span className="muted">MOTH is missing Manage Roles / Manage Channels. Architect, tickets and lockdown need them.</span></div></Card>}
-      {recs.length > 0 && <Card className="mb" title="Finish setting up" subtitle={`${recs.length} important thing(s) are missing`} actions={<Link className="btn primary sm" href={`/dashboard/${guildId}/setup`}><I.setup /> Fix in one click</Link>}>
-        <div className="row wrap">{recs.map((r) => <Chip key={r.key} tone={r.severity === "high" ? "crim" : "warn"}>{r.title}</Chip>)}</div>
+      {can("admin") && cfg.config && <Card accent className="mb">
+        <div className="row wrap" style={{ gap: 24, alignItems: "center" }}>
+          <div style={{ textAlign: "center", minWidth: 110 }}>
+            <div style={{ fontSize: 44, fontWeight: 700, color: score >= 85 ? "var(--ok)" : score >= 60 ? "var(--warn)" : "var(--crimson)" }}>{score}</div>
+            <div className="small faint">server health</div>
+          </div>
+          <div className="grow" style={{ minWidth: 220 }}>
+            <b>{recs.length ? `${recs.length} thing${recs.length > 1 ? "s" : ""} to fix` : "Your server is in good shape ✨"}</b>
+            <div className="row wrap mt">{recs.length ? recs.map((r) => <Chip key={r.key} tone={r.severity === "high" ? "crim" : "warn"}>{r.title}</Chip>) : <span className="small muted">{featuresOn} features on · Autopilot keeps everything organised and repaired.</span>}</div>
+          </div>
+          <div className="row wrap">
+            {recs.length > 0 && <Link className="btn primary" href={`/dashboard/${guildId}/setup`}><I.setup /> Fix in one click</Link>}
+            <Link className="btn" href={`/dashboard/${guildId}/features`}><I.features /> Features</Link>
+            <Link className="btn" href={`/dashboard/${guildId}/architect`}><I.sparkles /> Redesign with AI</Link>
+            <Link className="btn" href={`/dashboard/${guildId}/bot`}><I.bot /> Follow a game</Link>
+          </div>
+        </div>
       </Card>}
       {!d ? <div className="grid g4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} h={110} />)}</div> : (
         <div className="grid g4">

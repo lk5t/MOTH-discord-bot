@@ -1,0 +1,65 @@
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { FEATURES, FEATURE_CATEGORIES, type FeatureDef } from "@moth/core/shared";
+import { useGuild, useGuildConfig } from "@/components/guild";
+import { api } from "@/components/hooks";
+import { Chip, Input, PageHead, Skeleton, Switch, useToast } from "@/components/ui";
+
+type Result = { on: boolean; items: { action: string; name: string }[]; notes: string[]; errors: string[] };
+
+/** Every feature as one switch. Turning one on creates whatever it needs. */
+export function FeaturesView() {
+  const { guildId, refreshDiscord } = useGuild();
+  const cfg = useGuildConfig();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [override, setOverride] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState("");
+  const isOn = (f: FeatureDef) => override[f.key] ?? (cfg.config ? f.isOn(cfg.config) : false);
+  const shown = useMemo(() => FEATURES.filter((f) => !filter || `${f.name} ${f.description}`.toLowerCase().includes(filter.toLowerCase())), [filter]);
+  const onCount = cfg.config ? FEATURES.filter((f) => isOn(f)).length : 0;
+
+  async function flip(f: FeatureDef, on: boolean) {
+    setBusy(f.key); setOverride({ ...override, [f.key]: on });
+    try {
+      const r = await api<Result>(`/api/guilds/${guildId}/features/${f.key}`, { body: { on } });
+      const created = r.items.filter((i) => i.action === "create").map((i) => i.name);
+      toast(on ? `${f.name} is on${created.length ? ` — created ${created.join(", ")}` : ""}` : `${f.name} is off`);
+      if (r.errors.length) toast(r.errors.join(" · "), true);
+      setOverride((o) => ({ ...o, [f.key]: r.on }));
+      if (created.length) refreshDiscord();
+    } catch (e) { setOverride((o) => { const n = { ...o }; delete n[f.key]; return n; }); toast((e as Error).message, true); }
+    finally { setBusy(null); }
+  }
+
+  return (
+    <>
+      <PageHead title="Features" description="Switch anything on and MOTH sets it up for you — channels, roles and panels included. Switch it off any time; your settings are kept." />
+      <div className="row mb wrap">
+        <div className="grow" style={{ minWidth: 220 }}><Input placeholder="Search features…" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+        {cfg.config && <Chip tone="ok">{onCount} of {FEATURES.length} on</Chip>}
+      </div>
+      {!cfg.config ? <Skeleton h={400} /> : FEATURE_CATEGORIES.map((cat) => {
+        const list = shown.filter((f) => f.category === cat);
+        if (!list.length) return null;
+        return <section key={cat} className="mb">
+          <div className="field-label" style={{ marginBottom: 10 }}>{cat}</div>
+          <div className="grid g3">{list.map((f) => {
+            const on = isOn(f);
+            return <div key={f.key} className="card" style={{ borderColor: on ? "var(--crimson-dim, #5a1020)" : undefined, display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="row between" style={{ alignItems: "flex-start" }}>
+                <div className="row" style={{ alignItems: "flex-start" }}><span style={{ fontSize: 24, lineHeight: 1 }}>{f.icon}</span><div><b>{f.name}</b><div className="small muted" style={{ marginTop: 4 }}>{f.description}</div></div></div>
+                <Switch checked={on} disabled={busy === f.key} onChange={(v) => flip(f, v)} label={f.name} />
+              </div>
+              <div className="row between small" style={{ marginTop: "auto" }}>
+                <span className="faint">{busy === f.key ? (on ? "Setting up…" : "Turning off…") : on ? (f.hint ?? "On") : f.packs?.length ? "Creates what it needs when switched on" : "Off"}</span>
+                <Link className="small" href={`/dashboard/${guildId}/${f.settings}`} style={{ color: "var(--text-2)" }}>Settings →</Link>
+              </div>
+            </div>;
+          })}</div>
+        </section>;
+      })}
+    </>
+  );
+}

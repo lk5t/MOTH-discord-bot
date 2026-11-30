@@ -9,10 +9,15 @@ import { Button, Chip } from "@/components/ui";
 
 type Nav = { key: string; label: string };
 const GROUPS: { label: string; keys: string[] }[] = [
-  { label: "Server", keys: ["overview", "setup", "architect", "analytics"] },
+  { label: "Server", keys: ["overview", "features", "setup", "architect", "analytics"] },
   { label: "Protection", keys: ["moderation", "security"] },
   { label: "Engage", keys: ["bot", "tools", "tickets", "automation", "commands", "members"] },
   { label: "Configure", keys: ["ai", "settings", "system"] },
+];
+/** The handful of pages most owners need; everything else is one switch away. */
+const SIMPLE: { label: string; keys: string[] }[] = [
+  { label: "Your server", keys: ["overview", "features", "architect"] },
+  { label: "Day to day", keys: ["moderation", "members", "tickets", "bot"] },
 ];
 
 export function Shell({ guild, user, level, nav, children }: { guild: { id: string; name: string; icon: string | null }; user: { id: string; username: string; globalName: string | null; avatar: string | null }; level: Level; nav: Nav[]; children: React.ReactNode }) {
@@ -25,6 +30,11 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
   useEffect(() => setOpen(false), [path]);
   useLive(guild.id, "*", (e) => { if (e.type !== "analytics.tick") { setLive(e.type); setTimeout(() => setLive(null), 2500); } });
   const allowed = new Set(nav.map((n) => n.key));
+  const [all, setAll] = useState(false);
+  useEffect(() => { try { setAll(localStorage.getItem("moth:nav") === "all"); } catch { /* private mode */ } }, []);
+  // Opening an advanced page directly shows the full menu so the current page is visible.
+  const showAll = all || (!SIMPLE.some((g) => g.keys.includes(section)) && section !== "overview");
+  const toggleAll = () => { const v = !all; setAll(v); try { localStorage.setItem("moth:nav", v ? "all" : "simple"); } catch { /* ignore */ } };
   return (
     <GuildProvider guildId={guild.id} level={level}>
       <div className="shell">
@@ -36,11 +46,14 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
               {(guildsQ.data?.guilds ?? []).filter((g) => g.inGuild && g.id !== guild.id && g.level !== "none").map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </div>
-          {GROUPS.map((grp) => {
+          {(showAll ? GROUPS : SIMPLE).map((grp) => {
             const items = grp.keys.filter((k) => allowed.has(k));
             if (!items.length) return null;
             return <div key={grp.label}><div className="nav-label">{grp.label}</div>{items.map((k) => { const n = nav.find((x) => x.key === k)!; const Icon = I[k as keyof typeof I] ?? I.overview; return <Link key={k} href={`/dashboard/${guild.id}/${k === "overview" ? "" : k}`} className={`nav-item ${section === k || (k === "overview" && !path.split("/")[3]) ? "active" : ""}`}><Icon />{n.label}</Link>; })}</div>;
           })}
+          <button type="button" className="nav-item" style={{ marginTop: 8, background: "none", border: 0, width: "100%", cursor: "pointer", color: "var(--text-3)" }} onClick={toggleAll}>
+            <I.menu />{all ? "Simple menu" : "Show all settings"}
+          </button>
           <div style={{ marginTop: "auto", paddingTop: 16 }}>
             <div className="row" style={{ padding: "10px", borderTop: "1px solid var(--line)" }}>
               <img className="avatar" src={user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64` : `https://cdn.discordapp.com/embed/avatars/0.png`} alt="" />

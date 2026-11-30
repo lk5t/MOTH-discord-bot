@@ -36,6 +36,8 @@ export interface SetupPack {
   config(ids: PackIds, cfg: GuildConfig): Partial<Record<keyof GuildConfig, unknown>>;
   extras?: PackExtra[];
   note?: string;
+  /** Used only by one-click feature switches, not listed in Quick Setup. */
+  hidden?: boolean;
 }
 
 const firstStats = (cfg: GuildConfig, needle: string) => cfg.statsChannels.find((s) => s.template.includes(needle))?.channelId;
@@ -143,7 +145,46 @@ export const SETUP_PACKS: SetupPack[] = [
   },
 ];
 
+// Small packs behind the Features page switches: each creates just what one feature needs.
+SETUP_PACKS.push(
+  {
+    key: "logs", name: "Server logs", icon: "📋", hidden: true, description: "", features: [],
+    channels: SETUP_PACKS[0].channels, roles: [],
+    existing: SETUP_PACKS[0].existing,
+    config: (ids, c) => ({
+      general: { logChannelId: ids.server, modLogChannelId: ids.mod, securityLogChannelId: ids.security },
+      logging: { enabled: true, messageChannelId: ids.messages, memberChannelId: ids.server, serverChannelId: ids.server, voiceChannelId: c.logging.voiceChannelId ?? ids.server },
+    }),
+  },
+  {
+    key: "suggestions", name: "Suggestions", icon: "💡", hidden: true, description: "", features: [],
+    channels: [{ key: "suggestions", name: "suggestions", type: "text", topic: "Post an idea — members vote, staff review." }], roles: [],
+    existing: (c) => clean({ suggestions: c.suggestions.channelId }),
+    config: (ids) => ({ suggestions: { enabled: true, channelId: ids.suggestions } }),
+  },
+  {
+    key: "starboard", name: "Starboard", icon: "⭐", hidden: true, description: "", features: [],
+    channels: [{ key: "starboard", name: "starboard", type: "text", readOnly: true, topic: "The best messages, as voted with ⭐" }], roles: [],
+    existing: (c) => clean({ starboard: c.starboard.channelId }),
+    config: (ids) => ({ starboard: { enabled: true, channelId: ids.starboard } }),
+  },
+  {
+    key: "modmail", name: "Modmail", icon: "📨", hidden: true, description: "", features: [],
+    channels: [{ key: "modmail", name: "modmail", type: "text", staffOnly: true, topic: "Member DMs to MOTH arrive here as threads" }], roles: [],
+    existing: (c) => clean({ modmail: c.modmail.channelId }),
+    config: (ids) => ({ modmail: { enabled: true, channelId: ids.modmail } }),
+  },
+  {
+    key: "counting", name: "Counting", icon: "🔢", hidden: true, description: "", features: [],
+    channels: [{ key: "counting", name: "counting", type: "text", topic: "Count up one number at a time — no counting twice in a row!" }], roles: [],
+    existing: (c) => clean({ counting: c.counting.channelId }),
+    config: (ids) => ({ counting: { enabled: true, channelId: ids.counting } }),
+  },
+);
+
 export const setupPack = (key: string) => SETUP_PACKS.find((p) => p.key === key);
+/** Packs shown in Quick Setup. */
+export const visiblePacks = () => SETUP_PACKS.filter((p) => !p.hidden);
 
 export interface SetupRecommendation { key: string; title: string; detail: string; severity: "high" | "medium" | "low"; pack: string }
 

@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder } from "discord.js";
 import { and, eq } from "drizzle-orm";
-import { getDb, getGuildConfig, memberInvites, SETUP_PACKS, setupRecommendations } from "@moth/core";
+import { getDb, getGuildConfig, memberInvites, visiblePacks, setupRecommendations } from "@moth/core";
 import { cid, type ComponentHandler, type SlashCommand } from "./types.js";
 import { brandEmbed, fail, ok, BRAND } from "../lib/embeds.js";
 import { hasAccess } from "../lib/permissions.js";
@@ -10,8 +10,8 @@ import { inviteLeaderboard } from "../modules/serverLogs.js";
 import { env } from "../env.js";
 
 function setupMenu(selected: string[] = []) {
-  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId(cid("setup", "pick")).setPlaceholder("Choose what to set up…").setMinValues(1).setMaxValues(SETUP_PACKS.length)
-    .addOptions(SETUP_PACKS.map((p) => ({ label: p.name, value: p.key, description: p.description.slice(0, 100), emoji: p.icon, default: selected.includes(p.key) }))));
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId(cid("setup", "pick")).setPlaceholder("Choose what to set up…").setMinValues(1).setMaxValues(visiblePacks().length)
+    .addOptions(visiblePacks().map((p) => ({ label: p.name, value: p.key, description: p.description.slice(0, 100), emoji: p.icon, default: selected.includes(p.key) }))));
 }
 
 function summarise(r: SetupResult, dry: boolean): string {

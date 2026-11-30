@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { SETUP_PACKS, setupRecommendations } from "@moth/core/shared";
+import { SETUP_PACKS, setupRecommendations, visiblePacks } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
 import { api, timeAgo, useApi } from "@/components/hooks";
 import { Button, Card, Chip, Empty, PageHead, SaveBar, Skeleton, Switch, ToggleRow, useConfirm, useToast } from "@/components/ui";
@@ -57,7 +57,7 @@ export function SetupView() {
       </Card>
 
       <div className="grid g3">
-        {SETUP_PACKS.map((p) => {
+        {visiblePacks().map((p) => {
           const on = selected.includes(p.key);
           return <div key={p.key} className={`card pack ${on ? "on" : ""}`} role="button" tabIndex={0} onClick={() => toggle(p.key)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle(p.key))} style={{ cursor: "pointer", borderColor: on ? "var(--crimson)" : undefined }}>
             <div className="row between"><div className="row"><span style={{ fontSize: 22 }}>{p.icon}</span><b>{p.name}</b></div><input type="checkbox" readOnly checked={on} aria-label={p.name} /></div>
