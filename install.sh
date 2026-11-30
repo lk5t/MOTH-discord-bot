@@ -93,6 +93,14 @@ EOF
 }
 
 [[ $EUID -eq 0 ]] || { echo "Please run as root: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/install.sh | sudo bash" >&2; exit 1; }
+# Only one install/update at a time (a manual update and the automatic one must never collide).
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/var/lock/moth-install.lock
+  if ! flock -n 9; then
+    echo "Another MOTH install or update is already running — waiting for it to finish…" >&2
+    flock -w 1800 9 || { echo "Timed out waiting for the other update." >&2; exit 1; }
+  fi
+fi
 mkdir -p "$(dirname "$LOG_FILE")"; : >"$LOG_FILE"; chmod 600 "$LOG_FILE"
 banner
 
@@ -478,7 +486,8 @@ if [[ $NO_START == 1 ]]; then warn "--no-start given; run 'moth start' when read
   fi
   run docker compose pull --quiet postgres || true
   [[ -n "$DOMAIN" ]] && { run docker compose pull --quiet caddy || true; }
-  if ! run docker compose up -d --remove-orphans; then
+  # Retry once: Docker can briefly refuse while containers are still being swapped.
+  if ! run docker compose up -d --remove-orphans && ! { sleep 8; run docker compose up -d --remove-orphans; }; then
     # Show the real reason right here instead of only pointing at the log.
     printf "\n%sWhat went wrong:%s\n" "$C_B" "$C_0" >&2
     tail -n 12 "$LOG_FILE" | sed 's/^/  │ /' >&2

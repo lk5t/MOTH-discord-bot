@@ -85,6 +85,12 @@ case "$cmd" in
     need_root "$cmd"
     auto=0; ver=""
     for a in "$@"; do case "$a" in --auto) auto=1 ;; *) ver="$a" ;; esac; done
+    # The automatic update quietly skips if a manual one is running (and vice versa the installer waits).
+    if [[ $auto == 1 ]] && command -v flock >/dev/null 2>&1; then
+      exec 8>/var/lock/moth-install.lock
+      flock -n 8 || exit 0
+      exec 8>&-
+    fi
     if [[ $auto == 1 ]]; then
       exec >>/var/log/moth-update.log 2>&1
       echo "── $(date -Is) checking for updates"
