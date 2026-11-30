@@ -6,13 +6,24 @@ import { claimDaily, getAccount, transfer, addCurrency } from "../modules/econom
 import { startGiveaway, endGiveaway } from "../modules/giveaways.js";
 import { createPoll } from "../modules/polls.js";
 import { checkAchievements } from "../modules/achievements.js";
-import { rankCard } from "../modules/cards.js";
+import { cardAccent, leaderboardCard, rankCard, serverCard } from "../modules/cards.js";
 import { brandEmbed, ok, fail } from "../lib/embeds.js";
 import { hasAccess } from "../lib/permissions.js";
 
 const bar = (cur: number, max: number, len = 16) => { const f = Math.round((cur / Math.max(1, max)) * len); return "█".repeat(f) + "░".repeat(len - f); };
 
 export const communityCommands: SlashCommand[] = [
+  {
+    data: new SlashCommandBuilder().setName("server").setDescription("Server stats card").setDMPermission(false).toJSON(),
+    async execute(i) {
+      await i.deferReply();
+      const cfg = await getGuildConfig(i.guildId);
+      const fresh = await i.client.guilds.fetch({ guild: i.guildId, withCounts: true, force: true }).catch(() => null);
+      const card = await serverCard({ name: i.guild.name, iconUrl: i.guild.iconURL({ extension: "png", size: 256 }), members: i.guild.memberCount, online: fresh?.approximatePresenceCount ?? null, boosts: i.guild.premiumSubscriptionCount ?? 0, tier: i.guild.premiumTier, created: i.guild.createdAt, channels: i.guild.channels.cache.filter((c) => !c.isThread()).size, roles: i.guild.roles.cache.size - 1, accent: cardAccent(cfg) }).catch(() => null);
+      if (card) return void i.editReply({ files: [card] });
+      await i.editReply({ embeds: [brandEmbed(i.guild.name, `👥 ${i.guild.memberCount.toLocaleString()} members · 💎 ${i.guild.premiumSubscriptionCount ?? 0} boosts`)] });
+    },
+  },
   {
     data: new SlashCommandBuilder().setName("rank").setDescription("Show your level").setDMPermission(false).addUserOption((o) => o.setName("user").setDescription("User")).toJSON(),
     async execute(i) {
@@ -25,7 +36,7 @@ export const communityCommands: SlashCommand[] = [
       if (cfg.cards.rank) {
         await i.deferReply();
         const member = await i.guild.members.fetch(u.id).catch(() => null);
-        const card = await rankCard({ name: member?.displayName ?? u.username, avatarUrl: u.displayAvatarURL({ extension: "png", size: 256 }), level: l.level, rank: Number(rank), current: l.current, needed: l.needed, totalXp: xp, accent: cfg.cards.accentColor }).catch(() => null);
+        const card = await rankCard({ name: member?.displayName ?? u.username, avatarUrl: u.displayAvatarURL({ extension: "png", size: 256 }), level: l.level, rank: Number(rank), current: l.current, needed: l.needed, totalXp: xp, accent: cardAccent(cfg) }).catch(() => null);
         if (card) return void i.editReply({ files: [card] });
       }
       const reply = (o: Parameters<typeof i.reply>[0] & object) => (i.deferred ? i.editReply(o as never) : i.reply(o));
@@ -39,6 +50,20 @@ export const communityCommands: SlashCommand[] = [
       const type = i.options.getString("type") ?? "xp";
       const db = getDb();
       const medal = (n: number) => ["🥇", "🥈", "🥉"][n] ?? `**${n + 1}.**`;
+      const gcfg = await getGuildConfig(i.guildId);
+      if (gcfg.cards.rank) {
+        await i.deferReply();
+        const raw = type === "economy"
+          ? (await db.select().from(economyAccounts).where(eq(economyAccounts.guildId, i.guildId)).orderBy(desc(economyAccounts.balance)).limit(10)).map((r) => ({ userId: r.userId, value: `${gcfg.economy.currencyEmoji} ${r.balance.toLocaleString()}`, sub: undefined as string | undefined }))
+          : (await db.select().from(memberLevels).where(eq(memberLevels.guildId, i.guildId)).orderBy(desc(type === "messages" ? memberLevels.messages : memberLevels.xp)).limit(10)).map((r) => ({ userId: r.userId, value: type === "messages" ? `${r.messages.toLocaleString()} msgs` : `Lv ${levelFromXp(r.xp).level}`, sub: type === "messages" ? undefined : `${r.xp.toLocaleString()} XP` }));
+        if (raw.length) {
+          const members = await i.guild.members.fetch({ user: raw.map((r) => r.userId) }).catch(() => null);
+          const rows = await Promise.all(raw.map(async (r) => { const m = members?.get(r.userId); const u = m?.user ?? await i.client.users.fetch(r.userId).catch(() => null); return { name: m?.displayName ?? u?.username ?? "Former member", avatarUrl: u?.displayAvatarURL({ extension: "png", size: 128 }) ?? "https://cdn.discordapp.com/embed/avatars/0.png", value: r.value, sub: r.sub }; }));
+          const card = await leaderboardCard({ title: `🏆 ${i.guild.name} · ${type === "xp" ? "Levels" : type === "economy" ? "Richest" : "Most active"}`, rows, accent: cardAccent(gcfg) }).catch(() => null);
+          if (card) return void i.editReply({ files: [card] });
+        }
+      }
+      const answer = (o: Parameters<typeof i.reply>[0] & object) => (i.deferred ? i.editReply(o as never) : i.reply(o));
       let lines: string[];
       if (type === "economy") {
         const cfg = await getGuildConfig(i.guildId);
@@ -48,7 +73,7 @@ export const communityCommands: SlashCommand[] = [
         const rows = await db.select().from(memberLevels).where(eq(memberLevels.guildId, i.guildId)).orderBy(desc(type === "messages" ? memberLevels.messages : memberLevels.xp)).limit(10);
         lines = rows.map((r, n) => `${medal(n)} <@${r.userId}> — ${type === "messages" ? `${r.messages.toLocaleString()} messages` : `Level ${levelFromXp(r.xp).level} · ${r.xp.toLocaleString()} XP`}`);
       }
-      await i.reply({ embeds: [brandEmbed(`🏆 ${i.guild.name} · ${type === "xp" ? "Levels" : type === "economy" ? "Richest" : "Most active"}`, lines.join("\n") || "Nobody yet — start chatting!")], allowedMentions: { parse: [] } });
+      await answer({ embeds: [brandEmbed(`🏆 ${i.guild.name} · ${type === "xp" ? "Levels" : type === "economy" ? "Richest" : "Most active"}`, lines.join("\n") || "Nobody yet — start chatting!")], allowedMentions: { parse: [] } });
     },
   },
   {

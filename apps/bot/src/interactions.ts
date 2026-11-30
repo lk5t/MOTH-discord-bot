@@ -5,10 +5,15 @@ import { handleDmAppeal } from "./modules/appeals.js";
 import { handleModmailInteraction } from "./modules/modmail.js";
 import { hasAccess } from "./lib/permissions.js";
 import { respondError } from "./lib/util.js";
+import { withTheme } from "./lib/embeds.js";
 import { log } from "./context.js";
 import { analytics } from "./modules/analytics.js";
 
 export async function handleInteraction(i: Interaction): Promise<void> {
+  return withTheme(i.guild, () => handle(i));
+}
+
+async function handle(i: Interaction): Promise<void> {
   try {
     if (await handleDmAppeal(i)) return;
     if (await handleModmailInteraction(i)) return;

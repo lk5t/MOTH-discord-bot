@@ -5,7 +5,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { getDb, getGuildConfig, modmailThreads, truncate } from "@moth/core";
 import { cid } from "../commands/types.js";
-import { brandEmbed, BRAND } from "../lib/embeds.js";
+import { accentColor, brandEmbed, BRAND } from "../lib/embeds.js";
 import { log, runtime } from "../context.js";
 
 /**
@@ -86,7 +86,7 @@ export async function handleModmailStaff(msg: Message<true>): Promise<boolean> {
   const user = await msg.client.users.fetch(row.userId).catch(() => null);
   const files = attachmentsOf(msg);
   const sent = await user?.send({
-    embeds: [new EmbedBuilder().setColor(BRAND.crimson).setAuthor({ name: cfg.anonymousStaff ? `${msg.guild.name} staff` : `${msg.member?.displayName ?? msg.author.username} · ${msg.guild.name}`, iconURL: cfg.anonymousStaff ? msg.guild.iconURL() ?? undefined : msg.author.displayAvatarURL() }).setDescription(truncate(msg.content || "*(attachment)*", 4000)).setTimestamp()],
+    embeds: [new EmbedBuilder().setColor(accentColor()).setAuthor({ name: cfg.anonymousStaff ? `${msg.guild.name} staff` : `${msg.member?.displayName ?? msg.author.username} · ${msg.guild.name}`, iconURL: cfg.anonymousStaff ? msg.guild.iconURL() ?? undefined : msg.author.displayAvatarURL() }).setDescription(truncate(msg.content || "*(attachment)*", 4000)).setTimestamp()],
     content: files || undefined,
   }).then(() => true).catch(() => false);
   await msg.react(sent ? "✅" : "❌").catch(() => undefined);

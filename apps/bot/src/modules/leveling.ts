@@ -1,4 +1,5 @@
 import type { GuildMember, Message } from "discord.js";
+import { cardAccent, levelUpCard } from "./cards.js";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, getGuildConfig, levelFromXp, memberLevels, renderTemplate } from "@moth/core";
 import { templateContext } from "../lib/embeds.js";
@@ -53,11 +54,13 @@ async function onLevelUp(member: GuildMember, level: number, message: Message<tr
     if (toRemove.length) await member.roles.remove(toRemove.filter((r) => member.roles.cache.has(r)), "Level reward replaced").catch(() => undefined);
   }
   const text = renderTemplate(lv.announceMessage, templateContext({ member, guild: member.guild, vars: { level } }));
-  if (lv.announce === "same-channel" && message) await message.channel.send({ content: text, allowedMentions: { users: [member.id] } }).catch(() => undefined);
+  const card = cfg.cards.rank && lv.announce !== "off" ? await levelUpCard({ name: member.displayName, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), level, accent: cardAccent(cfg) }).catch(() => null) : null;
+  const payload = { content: text, allowedMentions: { users: [member.id] }, files: card ? [card] : [] };
+  if (lv.announce === "same-channel" && message) await message.channel.send(payload).catch(() => undefined);
   else if (lv.announce === "channel" && lv.announceChannelId) {
     const ch = member.guild.channels.cache.get(lv.announceChannelId);
-    if (ch?.isTextBased() && "send" in ch) await ch.send({ content: text, allowedMentions: { users: [member.id] } }).catch(() => undefined);
-  } else if (lv.announce === "dm") await member.send(text).catch(() => undefined);
+    if (ch?.isTextBased() && "send" in ch) await ch.send(payload).catch(() => undefined);
+  } else if (lv.announce === "dm") await member.send(payload).catch(() => undefined);
   void fireAutomations(member.guild, "level_up", { member, level, channel: message?.channel ?? null });
   void checkAchievements(member, message?.channel ?? null);
 }

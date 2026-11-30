@@ -1,10 +1,42 @@
 import { EmbedBuilder, type APIEmbed, type BaseMessageOptions, type Guild, type GuildMember, type User } from "discord.js";
-import { hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { getGuildConfig, hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
 
 export const BRAND = { crimson: 0xdc143c, dark: 0x111111, success: 0x22c55e, warning: 0xf59e0b, danger: 0xdc143c, info: 0x3f3f46 };
 
-export function brandEmbed(title?: string, description?: string, color = BRAND.crimson): EmbedBuilder {
-  const e = new EmbedBuilder().setColor(color);
+/**
+ * Per-server branding: everything MOTH sends while handling a server's event
+ * uses that server's accent colour (and name/icon as the footer).
+ */
+const theme = new AsyncLocalStorage<{ accent: number; footer?: { text: string; iconURL?: string } }>();
+
+type Themable = { id: string; name: string; iconURL(): string | null };
+const themes = new Map<string, { accent: number; brand: boolean }>();
+
+/** Loads (or reloads after a config change) a server's theme into the sync cache. */
+export async function primeTheme(guildId: string) {
+  const cfg = await getGuildConfig(guildId).catch(() => null);
+  themes.set(guildId, { accent: hexToInt(cfg?.general.accentColor) ?? BRAND.crimson, brand: cfg?.general.brandFooter ?? true });
+}
+function themeOf(guild: Themable) {
+  const t = themes.get(guild.id);
+  if (!t) { void primeTheme(guild.id); return { accent: BRAND.crimson }; }
+  return { accent: t.accent, footer: t.brand ? { text: guild.name.slice(0, 2048), iconURL: guild.iconURL() ?? undefined } : undefined };
+}
+/** Runs `fn` with the server's branding (sync — used around every Discord event). */
+export function runThemed<T>(guild: Themable | null | undefined, fn: () => T): T {
+  return guild ? theme.run(themeOf(guild), fn) : fn();
+}
+export async function withTheme<T>(guild: Themable | null | undefined, fn: () => Promise<T>): Promise<T> {
+  if (guild && !themes.has(guild.id)) await primeTheme(guild.id);
+  return runThemed(guild, fn);
+}
+export const accentColor = () => theme.getStore()?.accent ?? BRAND.crimson;
+
+export function brandEmbed(title?: string, description?: string, color?: number): EmbedBuilder {
+  const e = new EmbedBuilder().setColor(color ?? accentColor());
+  const f = theme.getStore()?.footer;
+  if (f) e.setFooter(f);
   if (title) e.setTitle(title.slice(0, 256));
   if (description) e.setDescription(description.slice(0, 4096));
   return e;

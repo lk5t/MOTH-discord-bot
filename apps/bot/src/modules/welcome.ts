@@ -2,7 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBu
 import { getGuildConfig, renderTemplate } from "@moth/core";
 import { messagePayload, templateContext, ok, fail, brandEmbed } from "../lib/embeds.js";
 import { env } from "../env.js";
-import { welcomeCard } from "./cards.js";
+import { cardAccent, welcomeCard } from "./cards.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
 import { log } from "../context.js";
@@ -14,7 +14,7 @@ async function sendTo(guild: Guild, channelId: string | null, payload: Parameter
   const msg = messagePayload(payload, templateContext({ member: member as GuildMember, user: member.user, guild, channel: { id: ch.id, name: ch.name } }));
   if (withCard) {
     const cfg = await getGuildConfig(guild.id);
-    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, accent: cfg.cards.accentColor }).catch(() => null);
+    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, accent: cardAccent(cfg) }).catch(() => null);
     if (card) {
       msg.files = [card];
       // Show the card inside the welcome embed.

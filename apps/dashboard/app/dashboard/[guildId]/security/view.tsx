@@ -108,6 +108,20 @@ function Protection({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuil
           <div className="grid g2 mt"><Field label="Mode"><Select value={c.verification.mode} onChange={(v) => cfg.update("verification", { mode: v as "button" })} options={[{ value: "button", label: "Button" }, { value: "captcha", label: "Captcha (maths question)" }, { value: "oauth", label: "Verify with Discord (backs members up)" }]} /></Field><Field label="Channel"><ChannelSelect value={c.verification.channelId} onChange={(v) => cfg.update("verification", { channelId: v })} /></Field></div>
           <VerifyRoles c={c} cfg={cfg} />
         </Card>
+        <Card title="🎣 Scams & impersonation" subtitle="Phishing links are caught with a daily-updated public list of scam sites plus look-alike detection (dlscord.gift, steamcommunlty…).">
+          <ToggleRow title="Scam link radar" checked={s.scam.enabled} onChange={(v) => set({ scam: { ...s.scam, enabled: v } })} />
+          <div className="grid g2 mt"><Field label="When a scam is posted"><Select value={s.scam.action} onChange={(v) => set({ scam: { ...s.scam, action: v as "timeout" } })} options={[{ value: "delete", label: "Delete it" }, { value: "timeout", label: "Delete + timeout (recommended)" }, { value: "kick", label: "Delete + kick" }, { value: "ban", label: "Delete + ban" }]} /></Field>
+            <Field label="Timeout (minutes)"><NumberInput value={s.scam.timeoutMinutes} min={1} max={40320} onChange={(v) => set({ scam: { ...s.scam, timeoutMinutes: v } })} /></Field></div>
+          <ToggleRow title="Warn about known scammers" description="Flags people caught posting scams in your other servers on this MOTH" checked={s.scam.crossServer} onChange={(v) => set({ scam: { ...s.scam, crossServer: v } })} />
+          <Field label="Staff impersonation" className="mt"><Select value={s.impersonation} onChange={(v) => set({ impersonation: v as "rename" })} options={[{ value: "rename", label: "Rename them and alert staff" }, { value: "flag", label: "Only alert staff" }, { value: "off", label: "Off" }]} /></Field>
+        </Card>
+        <Card title="💎 Reputation" subtitle="A 0–100 trust score from account age, time here, activity and a clean record. /reputation shows it.">
+          <ToggleRow title="Use reputation" checked={c.reputation.enabled} onChange={(v) => cfg.update("reputation", { enabled: v })} />
+          <ToggleRow title="Trusted members skip strict filters" description="Links, caps and duplicate filters don't apply to trusted regulars" checked={c.reputation.trustedSkipFilters} onChange={(v) => cfg.update("reputation", { trustedSkipFilters: v })} />
+          <ToggleRow title="New members can't post links yet" description="Until they've been around and chatted a little" checked={c.reputation.limitNewMembers} onChange={(v) => cfg.update("reputation", { limitNewMembers: v })} />
+          <div className="grid g2 mt"><Field label="Trusted at score"><NumberInput value={c.reputation.trustedAt} min={40} max={100} onChange={(v) => cfg.update("reputation", { trustedAt: v })} /></Field>
+            <Field label="Give trusted members a role" hint="Optional, updated daily"><RoleSelect value={c.reputation.trustedRoleId} onChange={(v) => cfg.update("reputation", { trustedRoleId: v })} placeholder="No role" /></Field></div>
+        </Card>
       </div>
     </div>
   );

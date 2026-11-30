@@ -5,8 +5,10 @@ import { cid, type ComponentHandler, type SlashCommand } from "./types.js";
 import { brandEmbed, fail, ok, BRAND } from "../lib/embeds.js";
 import { hasAccess } from "../lib/permissions.js";
 import { runSetup, type SetupResult } from "../modules/setup.js";
+import { applyRecommended } from "../modules/autopilot.js";
 import { createSuggestion, isSuggestionStaff, reviewSuggestion, type SuggestionStatus } from "../modules/suggestions.js";
 import { inviteLeaderboard } from "../modules/serverLogs.js";
+import { reputationOf } from "../modules/trust.js";
 import { env } from "../env.js";
 
 function setupMenu(selected: string[] = []) {
@@ -86,6 +88,22 @@ export const toolCommands: SlashCommand[] = [
       await i.reply({ embeds: [brandEmbed("🔗 Top inviters", rows.map((r, n) => `${medal(n)} <@${r.inviterId}> — **${r.active}** still here · ${r.total} total`).join("\n") || "No tracked invites yet.")], allowedMentions: { parse: [] } });
     },
   },
+  {
+    data: new SlashCommandBuilder().setName("reputation").setDescription("See a member's trust score").setDMPermission(false)
+      .addUserOption((o) => o.setName("user").setDescription("Member")).toJSON(),
+    async execute(i) {
+      const u = i.options.getUser("user") ?? i.user;
+      const member = await i.guild.members.fetch(u.id).catch(() => null);
+      if (!member) return void i.reply({ embeds: [fail("That person isn't in this server.")], ephemeral: true });
+      const rep = await reputationOf(member);
+      const bar = "▰".repeat(Math.round(rep.score / 10)) + "▱".repeat(10 - Math.round(rep.score / 10));
+      const tier = { new: "🌱 New", member: "👤 Member", trusted: "💎 Trusted" }[rep.tier];
+      await i.reply({
+        embeds: [brandEmbed(`${member.displayName} · ${tier}`, `**${rep.score}/100** \`${bar}\`\n\n${rep.factors.map((f) => `${f.points >= 0 ? "＋" : "－"} ${f.label} (${f.points >= 0 ? "+" : ""}${f.points})`).join("\n") || "Nothing yet"}\n\n*Trust grows with time in the server and friendly activity. Trusted members skip some filters.*`).setThumbnail(u.displayAvatarURL())],
+        ephemeral: u.id !== i.user.id,
+      });
+    },
+  },
 ];
 
 export const setupComponents: ComponentHandler = {
@@ -93,6 +111,16 @@ export const setupComponents: ComponentHandler = {
   async handle(i, [action, packs]) {
     if (!(await hasAccess(i.member, "admin"))) return i.reply({ embeds: [fail("You need admin access to run setup.")], ephemeral: true });
     if (action === "open" && i.isButton()) return i.reply({ ...(await setupIntro(i.guildId)), ephemeral: true });
+    if (action === "auto" && i.isButton()) {
+      await i.update({ embeds: [brandEmbed("⚡ Setting everything up…", "Creating channels and roles, posting panels and switching features on. This takes a few seconds.", BRAND.info)], components: [] });
+      try {
+        const { result } = await applyRecommended(i.guild, i.user.id);
+        return i.editReply({
+          embeds: [brandEmbed(result.errors.length ? "⚡ Set up — with a few warnings" : "✅ All set!", `${summarise(result, false)}\n\nAutopilot is on and will keep things tidy. Fine-tune anything on the dashboard.`, result.errors.length ? BRAND.warning : BRAND.success)],
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open dashboard").setURL(`${env.DASHBOARD_URL.replace(/\/$/, "")}/dashboard/${i.guildId}`))],
+        });
+      } catch (err) { return i.editReply({ embeds: [fail((err as Error).message)] }); }
+    }
     if (action === "pick" && i.isStringSelectMenu()) {
       await i.deferUpdate();
       const preview = await runSetup(i.guild, i.values, { dry: true });

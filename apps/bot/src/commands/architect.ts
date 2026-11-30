@@ -137,3 +137,6 @@ export const architectComponents: ComponentHandler = {
     }
   },
 };
+
+/** Preview buttons (Apply / Refine / Cancel) — reused by the @MOTH co-owner chat. */
+export const architectControls = controls;

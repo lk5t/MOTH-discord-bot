@@ -42,6 +42,8 @@ export const guildConfigSchema = z.object({
   general: z.object({
     locale: z.string().default("en"),
     accentColor: z.string().default("#DC143C"),
+    /** Sign MOTH's messages with the server's name and icon. */
+    brandFooter: z.boolean().default(true),
     logChannelId: optId,
     modLogChannelId: optId,
     securityLogChannelId: optId,
@@ -141,6 +143,16 @@ export const guildConfigSchema = z.object({
     alertRoleIds: ids,
     trustedRoleIds: ids,
     lockdownChannelIds: ids,
+    /** Scam links: public phishing list + look-alike domains + scam wording. */
+    scam: z.object({
+      enabled: z.boolean().default(true),
+      action: z.enum(["delete", "timeout", "kick", "ban"]).default("timeout"),
+      timeoutMinutes: z.number().int().min(1).max(40320).default(60),
+      /** Flag members caught posting scams in your other servers on this MOTH. */
+      crossServer: z.boolean().default(true),
+    }).prefault({}),
+    /** Members whose name copies staff or says "admin/moderator/official". */
+    impersonation: z.enum(["off", "flag", "rename"]).default("rename"),
     antiNuke: z.object({
       enabled: z.boolean().default(true),
       maxChannelDeletes: z.number().int().min(1).max(50).default(5),
@@ -259,6 +271,18 @@ export const guildConfigSchema = z.object({
     pingRoleIds: ids,
     greeting: z.string().max(1000).default("Thanks for reaching out — the staff team has your message and will reply here."),
     anonymousStaff: z.boolean().default(false),
+  }).prefault({}),
+
+  /** Trust score per member from age, activity and history. */
+  reputation: z.object({
+    enabled: z.boolean().default(true),
+    /** Trusted members skip link/caps/duplicate filters. */
+    trustedSkipFilters: z.boolean().default(true),
+    /** Brand-new members can't post links until they've earned a little trust. */
+    limitNewMembers: z.boolean().default(true),
+    /** Give this role automatically once a member is trusted. */
+    trustedRoleId: optId,
+    trustedAt: z.number().int().min(40).max(100).default(70),
   }).prefault({}),
 
   /** Hands-free maintenance: keeps the server organised, locked and repaired without anyone pressing buttons. */

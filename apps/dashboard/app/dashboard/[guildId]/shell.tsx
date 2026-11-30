@@ -26,6 +26,10 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
   const [open, setOpen] = useState(false);
   const [live, setLive] = useState<string | null>(null);
   const guildsQ = useApi<{ guilds: { id: string; name: string; inGuild: boolean; level: string }[] }>("/api/me");
+  // The dashboard takes on the server's brand colour too.
+  const themeQ = useApi<{ config: { general: { accentColor: string } } }>(`/api/guilds/${guild.id}/config`);
+  const accent = themeQ.data?.config.general.accentColor;
+  const accentStyle = accent && /^#[0-9a-f]{6}$/i.test(accent) ? ({ ["--crimson" as string]: accent, ["--crimson-2" as string]: accent, ["--crimson-dim" as string]: `${accent}24`, ["--crimson-glow" as string]: `${accent}59` } as React.CSSProperties) : undefined;
   const section = path.split("/")[3] ?? "overview";
   useEffect(() => setOpen(false), [path]);
   useLive(guild.id, "*", (e) => { if (e.type !== "analytics.tick") { setLive(e.type); setTimeout(() => setLive(null), 2500); } });
@@ -37,7 +41,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
   const toggleAll = () => { const v = !all; setAll(v); try { localStorage.setItem("moth:nav", v ? "all" : "simple"); } catch { /* ignore */ } };
   return (
     <GuildProvider guildId={guild.id} level={level}>
-      <div className="shell">
+      <div className="shell" style={accentStyle}>
         <aside className={`sidebar ${open ? "open" : ""}`}>
           <Link href="/dashboard" className="brand"><span className="brand-mark"><MothMark /></span>MOTH</Link>
           <div className="field" style={{ padding: "0 4px 6px" }}>

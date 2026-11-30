@@ -346,3 +346,42 @@ test("feed reader handles RSS, Atom (escaped HTML), Steam BBCode and keyword fil
   assert.equal(normaliseFeedSource("reddit", "r/gaming").source, "gaming");
   assert.ok(matchesKeywords(only[0], ["skin"]) && !matchesKeywords(only[0], ["season"]) && matchesKeywords(only[0], []));
 });
+
+test("scam radar catches phishing and look-alikes without flagging real sites", async () => {
+  const { detectScam, impersonates } = await import("../security/scam.js");
+  const listed = new Set(["101nitro.com"]);
+  for (const bad of ["claim https://dlscord.gift/x", "https://101nitro.com", "steamcommunlty.com/tradeoffer/1", "free nitro https://get.site/x", "@everyone https://cool.xyz", "discord-nitro-free.com"]) assert.equal(detectScam(bad, listed)?.level, "scam", bad);
+  for (const good of ["join https://discord.gg/abc", "https://youtube.com/watch?v=1", "my blog https://example.dev", "steam sale on store.steampowered.com", "no links here"]) assert.equal(detectScam(good, listed), null, good);
+  assert.equal(detectScam("check https://random.xyz", listed, { lowTrust: true })?.level, "suspicious");
+  assert.ok(impersonates("AshM0th", ["AshMoth"]) && impersonates("Official Moderator", []) && !impersonates("gamer42", ["AshMoth"]));
+});
+
+test("reputation rewards time and activity and punishes warnings", async () => {
+  const { computeReputation } = await import("../security/reputation.js");
+  const base = { accountAgeDays: 0, memberDays: 0, messages: 0, voiceMinutes: 0, activeWarnings: 0, seriousCases: 0, verified: false, boosting: false };
+  assert.equal(computeReputation(base).tier, "new");
+  const regular = computeReputation({ ...base, accountAgeDays: 900, memberDays: 120, messages: 2500, voiceMinutes: 900, verified: true });
+  assert.equal(regular.tier, "trusted");
+  assert.ok(computeReputation({ ...base, accountAgeDays: 900, memberDays: 120, messages: 2500, voiceMinutes: 900, verified: true, activeWarnings: 2 }).score < regular.score);
+});
+
+test("co-owner chat understands staff requests and leaves normal chat alone", async () => {
+  const { parseCoOwner } = await import("../coowner.js");
+  const M = (users: string[] = [], channels: string[] = [], roles: string[] = []) => ({ users, channels, roles });
+  assert.deepEqual(parseCoOwner("timeout <@1> for 2h because spam", M(["1"])), { kind: "timeout", userId: "1", minutes: 120, reason: "spam" });
+  assert.deepEqual(parseCoOwner("lock <#5> for 10 minutes", M([], ["5"])), { kind: "lock", channelId: "5", minutes: 10 });
+  assert.equal(parseCoOwner("give <@1> <@&9>", M(["1"], [], ["9"]))?.kind, "addrole");
+  assert.equal(parseCoOwner("make a giveaway for Nitro ending in 2 days 3 winners", M())?.kind, "giveaway");
+  assert.equal(parseCoOwner("who's been causing trouble this week?", M())?.kind, "report");
+  assert.equal(parseCoOwner("create a music section with a karaoke room", M())?.kind, "layout");
+  assert.equal(parseCoOwner("what's the best pizza topping?", M()), null);
+});
+
+test("zero-config start fits the server", async () => {
+  const { recommendSetup } = await import("../setup/features.js");
+  const gaming = recommendSetup({ name: "Apex Squad", channelNames: ["general", "lfg"], memberCount: 300, voiceChannels: 4 });
+  assert.equal(gaming.kind, "gaming");
+  assert.ok(gaming.packs.includes("voice") && gaming.packs.includes("stats") && gaming.packs.includes("essentials"));
+  const support = recommendSetup({ name: "Acme Support", channelNames: ["help-desk"], memberCount: 20, voiceChannels: 0 });
+  assert.ok(!support.packs.includes("community") && !support.packs.includes("voice"));
+});

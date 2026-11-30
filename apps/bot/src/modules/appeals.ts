@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, type Interaction, type ModalSubmitInteraction, type ButtonInteraction } from "discord.js";
 import { and, desc, eq, gte } from "drizzle-orm";
-import { appeals, getDb, getGuildConfig, modCases } from "@moth/core";
+import { appeals, getDb, getGuildConfig, modCases, resolveAIClient } from "@moth/core";
 import { brandEmbed, BRAND, ok, fail } from "../lib/embeds.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
@@ -36,13 +36,21 @@ export async function handleDmAppeal(i: Interaction): Promise<boolean> {
     const [row] = await db.insert(appeals).values({ guildId: guild.id, userId: i.user.id, userTag: i.user.username, content, caseId: lastBan?.id ?? null }).returning();
     const ch = await guild.channels.fetch(cfg.moderation.appeals.channelId).catch(() => null);
     if (ch?.isTextBased() && "send" in ch) {
-      await ch.send({
-        embeds: [brandEmbed(`Ban appeal #${row.id}`, `**User:** <@${i.user.id}> \`${i.user.username}\` (${i.user.id})\n**Case:** ${lastBan ? `#${lastBan.caseNumber} — ${lastBan.reason}` : "unknown"}\n\n${content}`, BRAND.warning).setTimestamp()],
+      const brief = await appealBrief(guild.id, i.user.id, lastBan ?? null, content);
+      const posted = await ch.send({
+        embeds: [brandEmbed(`Ban appeal #${row.id}`, `**User:** <@${i.user.id}> \`${i.user.username}\` (${i.user.id})\n**Case:** ${lastBan ? `#${lastBan.caseNumber} — ${lastBan.reason}` : "unknown"}\n\n${content}`, BRAND.warning)
+          .addFields({ name: "📋 Context", value: brief.context }, { name: `🧭 Suggestion: ${brief.lean}`, value: brief.why }).setTimestamp()],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder().setCustomId(cid("appealreview", "accept", row.id)).setLabel("Accept & unban").setStyle(ButtonStyle.Success),
           new ButtonBuilder().setCustomId(cid("appealreview", "deny", row.id)).setLabel("Deny").setStyle(ButtonStyle.Danger),
         )],
       });
+      // With an AI provider, add a short neutral summary of the appeal itself (best effort, in the background).
+      void aiAppealSummary(guild.id, lastBan?.reason ?? "unknown", brief.context, content).then((sum) => {
+        if (!sum) return;
+        const e = posted.embeds[0];
+        return posted.edit({ embeds: [{ ...e.toJSON(), fields: [...(e.fields ?? []), { name: "✨ AI summary", value: sum.slice(0, 1024) }] }] });
+      }).catch(() => undefined);
     }
     await respond(i as ModalSubmitInteraction, { embeds: [ok("Your appeal has been submitted. You'll receive a DM when it's reviewed.")] });
     return true;
@@ -65,3 +73,36 @@ export const appealReviewComponents: ComponentHandler = {
     if (i.isButton()) await i.update({ components: [], embeds: [brandEmbed(i.message.embeds[0]?.title ?? "Appeal", `${i.message.embeds[0]?.description ?? ""}\n\n**${accepted ? "✅ Accepted" : "❌ Denied"}** by <@${i.user.id}>`, accepted ? BRAND.success : BRAND.danger)] });
   },
 };
+
+
+type CaseRow = typeof modCases.$inferSelect;
+/** Facts staff need, plus a rule-based lean (never automatic — staff decide). */
+async function appealBrief(guildId: string, userId: string, ban: CaseRow | null, appeal: string) {
+  const cases = await getDb().select().from(modCases).where(and(eq(modCases.guildId, guildId), eq(modCases.targetId, userId))).orderBy(desc(modCases.createdAt)).limit(50);
+  const count = (t: string) => cases.filter((c) => c.type === t).length;
+  const days = ban ? Math.floor((Date.now() - ban.createdAt.getTime()) / 86_400_000) : null;
+  const severe = /scam|raid|nuke|dox|threat|csam|nsfw.*minor|hack|phish/i.test(ban?.reason ?? "");
+  const prior = cases.filter((c) => c.id !== ban?.id && ["warn", "timeout", "kick", "ban"].includes(c.type)).length;
+  const context = [
+    ban ? `Banned ${days === 0 ? "today" : `${days} day(s) ago`}${ban.automated ? " (automatic)" : ""} for: ${ban.reason ?? "no reason given"}` : "No ban case found",
+    `History: ${count("warn")} warning(s), ${count("timeout")} timeout(s), ${count("kick")} kick(s), ${count("ban")} ban(s)`,
+    `Appeal length: ${appeal.length} characters${/sorry|apolog|my fault|i understand|won'?t happen/i.test(appeal) ? " · takes responsibility" : ""}`,
+  ].join("\n");
+  let lean = "Review carefully"; let why = "Mixed signals — read the appeal and the case.";
+  if (severe) { lean = "Keep the ban"; why = "The ban reason is a serious-harm category (scams, raids, threats…)."; }
+  else if (prior === 0 && (days ?? 0) >= 7) { lean = "Consider unbanning"; why = "First offence and they've waited at least a week."; }
+  else if (prior >= 3) { lean = "Keep the ban"; why = `${prior} earlier moderation actions — a repeated pattern.`; }
+  else if (ban?.automated && prior === 0) { lean = "Consider unbanning"; why = "An automatic ban with no other history — could be a false positive."; }
+  return { context, lean, why };
+}
+
+async function aiAppealSummary(guildId: string, reason: string, context: string, appeal: string): Promise<string | null> {
+  const cfg = await getGuildConfig(guildId);
+  const ai = await resolveAIClient(guildId, cfg.ai.providerId).catch(() => null);
+  if (!ai) return null;
+  const r = await ai.complete([
+    { role: "system", content: "You help Discord moderators review ban appeals. In 2-3 short neutral sentences: what the person says happened, whether they take responsibility, and anything staff should check. Never decide for staff. No preamble." },
+    { role: "user", content: `Ban reason: ${reason}\n${context}\n\nAppeal:\n${appeal.slice(0, 1500)}` },
+  ], { maxTokens: 160, signal: AbortSignal.timeout(45_000) }).catch(() => null);
+  return r?.text.trim() || null;
+}

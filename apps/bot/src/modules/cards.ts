@@ -15,7 +15,10 @@ async function avatar(ctx: SKRSContext2D, url: string, x: number, y: number, siz
   } catch { ctx.fillStyle = "#2a2a2e"; ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2); ctx.fill(); }
   ctx.strokeStyle = ring; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size / 2 + 2, 0, Math.PI * 2); ctx.stroke();
 }
-function fit(ctx: SKRSContext2D, text: string, max: number, size: number, weight = "bold") {
+/** No emoji font on servers — drop emoji rather than drawing empty boxes. */
+const noEmoji = (t: string) => t.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u200d\ufe0f]/gu, "").replace(/\s{2,}/g, " ").trim() || t;
+function fit(ctx: SKRSContext2D, raw: string, max: number, size: number, weight = "bold") {
+  const text = noEmoji(raw);
   let s = size; ctx.font = `${weight} ${s}px ${FONT}`;
   while (ctx.measureText(text).width > max && s > 14) { s -= 2; ctx.font = `${weight} ${s}px ${FONT}`; }
   return text;
@@ -56,4 +59,56 @@ export async function welcomeCard(o: { name: string; avatarUrl: string; title: s
   ctx.fillStyle = o.accent; ctx.fillText(fit(ctx, o.name, 900, 36), W / 2, 340);
   ctx.font = `22px ${FONT}`; ctx.fillStyle = "#a1a1aa"; ctx.fillText(`Member #${o.memberNumber.toLocaleString()}`, W / 2, 382);
   return new AttachmentBuilder(await c.encode("png"), { name: "welcome.png" });
+}
+
+/** Card colour: the cards' own accent if changed, otherwise the server's brand colour. */
+export const cardAccent = (cfg: { cards: { accentColor: string }; general: { accentColor: string } }) =>
+  cfg.cards.accentColor.toUpperCase() !== "#DC143C" ? cfg.cards.accentColor : /^#[0-9a-f]{6}$/i.test(cfg.general.accentColor) ? cfg.general.accentColor : "#DC143C";
+
+export async function levelUpCard(o: { name: string; avatarUrl: string; level: number; accent: string }): Promise<AttachmentBuilder> {
+  const W = 800, H = 200;
+  const c = createCanvas(W, H); const ctx = c.getContext("2d");
+  background(ctx, W, H, o.accent);
+  await avatar(ctx, o.avatarUrl, 40, 30, 140, o.accent);
+  ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = o.accent; ctx.fillText("LEVEL UP!", 215, 70);
+  ctx.fillStyle = "#f4f4f5"; ctx.fillText(fit(ctx, o.name, 380, 36), 215, 115);
+  ctx.font = `20px ${FONT}`; ctx.fillStyle = "#a1a1aa"; ctx.fillText(`reached level`, 215, 150);
+  ctx.textAlign = "right"; ctx.font = `bold 84px ${FONT}`; ctx.fillStyle = o.accent; ctx.fillText(String(o.level), W - 44, 135);
+  return new AttachmentBuilder(await c.encode("png"), { name: "levelup.png" });
+}
+
+export async function leaderboardCard(o: { title: string; rows: { name: string; avatarUrl: string; value: string; sub?: string }[]; accent: string }): Promise<AttachmentBuilder> {
+  const rows = o.rows.slice(0, 10);
+  const W = 900, rowH = 74, H = 110 + rows.length * rowH + 20;
+  const c = createCanvas(W, H); const ctx = c.getContext("2d");
+  background(ctx, W, H, o.accent);
+  ctx.fillStyle = "#f4f4f5"; ctx.fillText(fit(ctx, o.title, W - 80, 34), 40, 66);
+  const medals = ["#f5c542", "#c0c6cf", "#cd7f32"];
+  for (const [n, r] of rows.entries()) {
+    const y = 100 + n * rowH;
+    ctx.fillStyle = n % 2 ? "#ffffff06" : "#ffffff0c"; rounded(ctx, 28, y, W - 56, rowH - 10, 14); ctx.fill();
+    ctx.font = `bold 26px ${FONT}`; ctx.fillStyle = medals[n] ?? "#71717a"; ctx.textAlign = "center"; ctx.fillText(String(n + 1), 66, y + 42); ctx.textAlign = "left";
+    await avatar(ctx, r.avatarUrl, 100, y + 8, 48, medals[n] ?? "#3f3f46");
+    ctx.fillStyle = "#f4f4f5"; ctx.fillText(fit(ctx, r.name, 420, 24), 166, y + 36);
+    if (r.sub) { ctx.font = `16px ${FONT}`; ctx.fillStyle = "#a1a1aa"; ctx.fillText(r.sub, 166, y + 56); }
+    ctx.textAlign = "right"; ctx.font = `bold 24px ${FONT}`; ctx.fillStyle = n < 3 ? o.accent : "#e4e4e7"; ctx.fillText(noEmoji(r.value), W - 50, y + 42); ctx.textAlign = "left";
+  }
+  return new AttachmentBuilder(await c.encode("png"), { name: "leaderboard.png" });
+}
+
+export async function serverCard(o: { name: string; iconUrl: string | null; members: number; online: number | null; boosts: number; tier: number; created: Date; channels: number; roles: number; accent: string }): Promise<AttachmentBuilder> {
+  const W = 900, H = 300;
+  const c = createCanvas(W, H); const ctx = c.getContext("2d");
+  background(ctx, W, H, o.accent);
+  if (o.iconUrl) await avatar(ctx, o.iconUrl, 40, 40, 110, o.accent);
+  ctx.fillStyle = "#f4f4f5"; ctx.fillText(fit(ctx, o.name, 640, 40), 180, 92);
+  ctx.font = `18px ${FONT}`; ctx.fillStyle = "#a1a1aa"; ctx.fillText(`Since ${o.created.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}`, 180, 124);
+  const stats: [string, string][] = [["Members", o.members.toLocaleString()], ["Online", o.online != null ? o.online.toLocaleString() : "—"], ["Boosts", `${o.boosts} · L${o.tier}`], ["Channels", String(o.channels)], ["Roles", String(o.roles)]];
+  stats.forEach(([label, value], n) => {
+    const x = 40 + n * 166, y = 180;
+    ctx.fillStyle = "#ffffff0c"; rounded(ctx, x, y, 150, 84, 14); ctx.fill();
+    ctx.font = `bold 30px ${FONT}`; ctx.fillStyle = n === 0 ? o.accent : "#f4f4f5"; ctx.fillText(fit(ctx, value, 130, 30), x + 16, y + 44);
+    ctx.font = `15px ${FONT}`; ctx.fillStyle = "#a1a1aa"; ctx.fillText(label.toUpperCase(), x + 16, y + 68);
+  });
+  return new AttachmentBuilder(await c.encode("png"), { name: "server.png" });
 }

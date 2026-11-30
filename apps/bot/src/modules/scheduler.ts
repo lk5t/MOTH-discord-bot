@@ -12,6 +12,7 @@ import { resumeAutomation } from "./automation.js";
 import { updateStatsChannels } from "./channelTools.js";
 import { autopilotSweep, pruneSavedRoles } from "./autopilot.js";
 import { pollFeeds } from "./feeds.js";
+import { refreshPhishingList, syncTrustedRoles } from "./trust.js";
 import { sendBumpReminder } from "./botTools.js";
 
 /** Durable job runner (jobs live in Postgres, so they survive restarts) + periodic maintenance. */
@@ -30,6 +31,9 @@ async function runDueJobs() {
         const ch = await guild.channels.fetch(p.channelId).catch(() => null);
         await ch?.delete("Ticket closed").catch(() => undefined);
         await db.update(tickets).set({ status: "archived", channelId: null }).where(eq(tickets.id, p.ticketId));
+      } else if (job.kind === "unlock-channel") {
+        const ch = guild.channels.cache.get(p.channelId);
+        if (ch && !ch.isThread() && "permissionOverwrites" in ch) await ch.permissionOverwrites.edit(guild.roles.everyone, { SendMessages: null, AddReactions: null, CreatePublicThreads: null, SendMessagesInThreads: null }, { reason: "Timed lock ended" });
       } else if (job.kind === "bump-reminder") {
         await sendBumpReminder(guild, p.channelId);
       } else if (job.kind === "automation-resume") {
@@ -56,6 +60,8 @@ export function startScheduler(): void {
     new Cron("7,37 * * * *", { protect: true }, safe("autopilot", autopilotSweep)),
     new Cron("30 */2 * * * *", { protect: true }, safe("feeds", pollFeeds)),
     new Cron("41 4 * * *", { protect: true }, safe("saved-roles", pruneSavedRoles)),
+    new Cron("23 5 * * *", { protect: true }, safe("phishing-list", refreshPhishingList)),
+    new Cron("53 5 * * *", { protect: true }, safe("trusted-roles", async () => { for (const g of runtime.client?.guilds.cache.values() ?? []) await syncTrustedRoles(g); })),
     new Cron("*/5 * * * *", { protect: true }, safe("maintenance", async () => {
       await expireTimeoutCases();
       await getDb().delete(dashboardSessions).where(lte(dashboardSessions.expiresAt, new Date()));

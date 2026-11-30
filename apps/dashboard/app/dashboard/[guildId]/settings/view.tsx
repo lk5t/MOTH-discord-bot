@@ -26,6 +26,7 @@ function General() {
     <div className="grid g2">
       <Card title="General">
         <div className="stack"><Field label="Accent colour" hint="Used for MOTH embeds"><Input type="color" value={g.accentColor} onChange={(e) => cfg.update("general", { accentColor: e.target.value })} style={{ height: 40, padding: 4 }} /></Field>
+          <ToggleRow title="Sign MOTH's messages with this server's name & icon" checked={g.brandFooter} onChange={(v) => cfg.update("general", { brandFooter: v })} />
           <Field label="Timezone" hint="IANA name, e.g. Europe/London"><Input value={g.timezone} onChange={(e) => cfg.update("general", { timezone: e.target.value })} /></Field>
           <Field label="Language"><Select value={g.locale} onChange={(v) => cfg.update("general", { locale: v })} options={[{ value: "en", label: "English" }]} /></Field></div>
       </Card>

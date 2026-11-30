@@ -1,6 +1,7 @@
 import { PermissionFlagsBits, type Message } from "discord.js";
 import { getGuildConfig, publishEvent, getDb, securityEvents, resolveAIClient, recordAIUsage, type GuildConfig, type PunishmentAction } from "@moth/core";
 import { applyPunishment } from "./moderation.js";
+import { reputationGate } from "./trust.js";
 import { brandEmbed, BRAND } from "../lib/embeds.js";
 import { sendLog } from "../lib/logs.js";
 import { log } from "../context.js";
@@ -32,7 +33,17 @@ export async function checkMessage(message: Message<true>): Promise<boolean> {
   if (am.exemptChannelIds.includes(message.channelId) || (message.channel.isThread() && message.channel.parentId && am.exemptChannelIds.includes(message.channel.parentId))) return false;
   if (am.exemptRoleIds.some((r) => m.roles.cache.has(r))) return false;
 
-  const v = await detect(message, cfg);
+  // Reputation: trusted regulars skip link/caps/duplicate filters; brand-new members can't post links yet.
+  const gate = await reputationGate(message);
+  if (gate === "block-link") {
+    await message.delete().catch(() => undefined);
+    await message.author.send(`Links in **${message.guild.name}** unlock once you've been around a little while — chat a bit and try again later. 🙂`).catch(() => undefined);
+    return true;
+  }
+  const effective: GuildConfig = gate === "skip-filters"
+    ? { ...cfg, automod: { ...am, links: { ...am.links, enabled: false }, caps: { ...am.caps, enabled: false }, duplicates: { ...am.duplicates, enabled: false } } }
+    : cfg;
+  const v = await detect(message, effective);
   if (!v) {
     if (am.aiAssist.enabled && message.content.length >= 12) void aiReview(message, cfg).catch(() => undefined);
     return false;

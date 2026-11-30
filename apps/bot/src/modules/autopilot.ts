@@ -4,10 +4,10 @@ import {
 } from "discord.js";
 import { and, eq, like, lt } from "drizzle-orm";
 import {
-  categoryRank, channelRank, featureState, idCmp, getDb, getGuildConfig, roleMenus, setupRecommendations, ticketPanels, updateGuildConfig, type GuildConfig,
+  categoryRank, channelRank, featureState, idCmp, recommendSetup, getDb, getGuildConfig, roleMenus, setupRecommendations, ticketPanels, updateGuildConfig, type GuildConfig,
 } from "@moth/core";
 import { applyLayout } from "../architect/executor.js";
-import { gateUnverified } from "./setup.js";
+import { gateUnverified, runSetup, setFeature } from "./setup.js";
 import { publishPanel } from "./tickets.js";
 import { publishRoleMenu } from "./roleMenus.js";
 import { publishVerification } from "./welcome.js";
@@ -201,19 +201,38 @@ export async function dehoist(member: GuildMember) {
   if (clean !== name) await member.setNickname(clean.slice(0, 32), "Autopilot: dehoist").catch(() => undefined);
 }
 
-// ───────── First join ─────────
+// ───────── First join: zero-config start ─────────
+export function recommendFor(guild: Guild) {
+  const chans = [...guild.channels.cache.values()];
+  return recommendSetup({ name: guild.name, channelNames: chans.map((c) => c.name), memberCount: guild.memberCount, voiceChannels: chans.filter((c) => c.type === ChannelType.GuildVoice).length });
+}
+
+/** Applies the recommended setup in one go (the "Looks good" button). */
+export async function applyRecommended(guild: Guild, actorId: string) {
+  const rec = recommendFor(guild);
+  const result = await runSetup(guild, rec.packs, { actorId });
+  for (const f of rec.features) await setFeature(guild, f, true, actorId).catch(() => undefined);
+  return { rec, result };
+}
+
 export async function welcomeNewGuild(guild: Guild) {
   const cfg = await getGuildConfig(guild.id);
   if (!cfg.autopilot.setupPrompt) return;
-  const recs = setupRecommendations(cfg);
-  const target = guild.systemChannel?.permissionsFor(guild.members.me!)?.has(PermissionFlagsBits.SendMessages) ? guild.systemChannel
-    : guild.channels.cache.find((c) => c.type === ChannelType.GuildText && !!c.permissionsFor(guild.members.me!)?.has(PermissionFlagsBits.SendMessages)) as TextChannel | undefined;
+  const me = guild.members.me!;
+  const target = guild.systemChannel?.permissionsFor(me)?.has(PermissionFlagsBits.SendMessages) ? guild.systemChannel
+    : guild.channels.cache.find((c) => c.type === ChannelType.GuildText && !!c.permissionsFor(me)?.has(PermissionFlagsBits.SendMessages)) as TextChannel | undefined;
   if (!target) return;
+  const rec = recommendFor(guild);
   await target.send({
-    embeds: [brandEmbed("🦋 Thanks for adding MOTH", `I can set this server up for you in one click — logs, protection, welcome, verification, tickets and more. I reuse what you already have and back up first.\n\n${recs.slice(0, 5).map((r) => `• ${r.title}`).join("\n")}\n\nAutopilot is on: I'll keep the layout organised, new channels locked behind verification, and panels and log channels repaired automatically.`)],
+    embeds: [brandEmbed("🦋 Hi! I'm MOTH — want me to set this server up?", `This looks like a **${rec.kind}** server. One click and I'll set up:
+
+${rec.reasons.map((r) => `• ${r}`).join("\n")}
+
+I reuse channels and roles you already have, take a backup first, and Autopilot keeps everything organised afterwards. Only admins can press the button.`)],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(cid("setup", "open")).setLabel("Set up this server").setEmoji("⚡").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open dashboard").setURL(`${env.DASHBOARD_URL.replace(/\/$/, "")}/dashboard/${guild.id}`),
+      new ButtonBuilder().setCustomId(cid("setup", "auto")).setLabel("Looks good — set it up").setEmoji("✅").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(cid("setup", "open")).setLabel("Let me choose").setEmoji("⚙️").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Dashboard").setURL(`${env.DASHBOARD_URL.replace(/\/$/, "")}/dashboard/${guild.id}`),
     )],
   }).catch(() => undefined);
 }

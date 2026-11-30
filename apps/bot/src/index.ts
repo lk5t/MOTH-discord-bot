@@ -1,4 +1,5 @@
-import { AuditLogEvent, Client, Events, GatewayIntentBits, Options, Partials } from "discord.js";
+import { AuditLogEvent, Client, Events, GatewayIntentBits, Options, Partials, type Guild } from "discord.js";
+import { primeTheme, runThemed } from "./lib/embeds.js";
 import { EventSubscriber, closeDb, ensureGuild, getDb, guilds, invalidateGuildConfig, runMigrations, startHeartbeat, waitForDatabase, publishEvent, memberLevels } from "@moth/core";
 import { eq, sql } from "drizzle-orm";
 import { env } from "./env.js";
@@ -24,6 +25,8 @@ import { loadTempVoice, onTempVoiceDeleted, onTempVoiceState } from "./modules/t
 import { handleSuggestionMessage } from "./modules/suggestions.js";
 import { applyNickname, handleBump, handleCounting, loadScheduledPosts } from "./modules/botTools.js";
 import { handleModmailDM, handleModmailStaff } from "./modules/modmail.js";
+import { checkImpersonation, checkScam, crossServerCheck, refreshPhishingList } from "./modules/trust.js";
+import { handleCoOwner } from "./modules/coowner.js";
 import { dehoist, rememberRoles, restoreRoles, scheduleAutopilot, welcomeNewGuild } from "./modules/autopilot.js";
 import { onStarboardReaction } from "./modules/starboard.js";
 import { applyChannelRules, handleSticky, refreshStickies, updateStatsChannels } from "./modules/channelTools.js";
@@ -57,6 +60,14 @@ const client = new Client({
 });
 runtime.client = client;
 
+// Branding: every event handler runs with its server's accent colour + name, so all MOTH messages match the server.
+const rawEmit = client.emit.bind(client);
+client.emit = ((event: string, ...args: unknown[]) => {
+  const a = args[0] as { guild?: Guild | null; message?: { guild?: Guild | null } } | undefined;
+  const guild = a?.guild ?? a?.message?.guild ?? null;
+  return runThemed(guild, () => rawEmit(event as never, ...(args as never[])));
+}) as typeof client.emit;
+
 const api = startInternalApi();
 const stopHeartbeat = startHeartbeat("bot", () => ({ ready: runtime.ready, ping: client.ws.ping, guilds: client.guilds.cache.size, memoryMb: Math.round(process.memoryUsage().rss / 1048576), uptime: Math.round(process.uptime()) }));
 
@@ -75,7 +86,8 @@ client.once(Events.ClientReady, async (c) => {
   startScheduler();
   await loadTempVoice().catch((err) => log.warn({ err }, "temp voice recovery failed"));
   await loadScheduledPosts().catch((err) => log.warn({ err }, "scheduled posts failed to load"));
-  for (const g of c.guilds.cache.values()) void applyNickname(g);
+  void refreshPhishingList();
+  for (const g of c.guilds.cache.values()) { void applyNickname(g); void primeTheme(g.id); }
   for (const g of c.guilds.cache.values()) void serverLogs.cacheInvites(g);
   for (const g of c.guilds.cache.values()) void relaxOldSecurityDefaults(g.id).then((done) => done && log.info({ guild: g.id }, "moved to the lenient security defaults")).catch(() => undefined);
   runtime.ready = true;
@@ -101,10 +113,12 @@ client.on(Events.MessageCreate, async (message) => {
       void fireAutomations(message.guild, "message", { member: message.member, message, channel: message.channel });
       return;
     }
+    if (await checkScam(message)) return; // scam link removed
     if (await checkMessage(message)) return; // removed by automod
     if (await handleSuggestionMessage(message)) return;
     if (await handleCounting(message)) return;
     if (await handleModmailStaff(message)) return;
+    if (await handleCoOwner(message).catch((err) => { log.warn({ err }, "co-owner request failed"); return false; })) return;
     if (await applyChannelRules(message)) return;
     void trackTicketActivity(message);
     void handleMessageXp(message);
@@ -139,6 +153,8 @@ client.on(Events.GuildMemberAdd, async (member) => {
   await securityJoin(member).catch((err) => log.warn({ err }, "security join check failed"));
   if (!member.guild.members.cache.has(member.id)) return; // removed by raid protection
   const invite = await serverLogs.resolveJoinInvite(member).catch(() => null);
+  void crossServerCheck(member).catch(() => undefined);
+  void checkImpersonation(member).catch(() => undefined);
   serverLogs.logMemberJoin(member, invite);
   await onJoin(member).catch((err) => log.warn({ err }, "welcome failed"));
   await restoreRoles(member).catch(() => undefined);
@@ -157,7 +173,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
 });
 client.on(Events.GuildMemberUpdate, (oldM, newM) => {
   serverLogs.logMemberUpdate(oldM, newM);
-  if (oldM.displayName !== newM.displayName) void dehoist(newM);
+  if (oldM.displayName !== newM.displayName) { void dehoist(newM); void checkImpersonation(newM).catch(() => undefined); }
   if (oldM.partial) return;
   for (const r of newM.roles.cache.keys()) if (!oldM.roles.cache.has(r)) void fireAutomations(newM.guild, "role_added", { member: newM, roleId: r });
   for (const r of oldM.roles.cache.keys()) if (!newM.roles.cache.has(r)) void fireAutomations(newM.guild, "role_removed", { member: newM, roleId: r });
@@ -229,6 +245,7 @@ const events = new EventSubscriber(env.DATABASE_URL, (m) => log.warn(m));
 events.on((e) => {
   if (e.type === "config.updated") {
     invalidateGuildConfig(e.guildId);
+    void primeTheme(e.guildId);
     const g = client.guilds.cache.get(e.guildId);
     if (g) setTimeout(() => { void refreshStickies(g).catch(() => undefined); void updateStatsChannels(g).catch(() => undefined); void applyNickname(g); }, 1500);
   }
