@@ -478,7 +478,18 @@ if [[ $NO_START == 1 ]]; then warn "--no-start given; run 'moth start' when read
   fi
   run docker compose pull --quiet postgres || true
   [[ -n "$DOMAIN" ]] && { run docker compose pull --quiet caddy || true; }
-  run docker compose up -d --remove-orphans || die "Failed to start services."
+  if ! run docker compose up -d --remove-orphans; then
+    # Show the real reason right here instead of only pointing at the log.
+    printf "\n%sWhat went wrong:%s\n" "$C_B" "$C_0" >&2
+    tail -n 12 "$LOG_FILE" | sed 's/^/  │ /' >&2
+    for svc in migrate postgres bot; do
+      if docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | grep -qE "^$svc (exited|dead|restarting) [1-9]"; then
+        printf "\n%sLast lines from %s:%s\n" "$C_B" "$svc" "$C_0" >&2
+        docker compose logs --no-color --tail=20 "$svc" 2>/dev/null | sed 's/^/  │ /' >&2 || true
+      fi
+    done
+    die "Failed to start services."
+  fi
   ok "Containers started"
   if [[ "$(get_env MOTH_LOCAL_AI)" == 1 ]]; then
     M="$(get_env AI_MODEL)"
