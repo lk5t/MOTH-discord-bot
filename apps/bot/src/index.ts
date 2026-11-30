@@ -8,7 +8,7 @@ import { scheduleGuildCommandSync, syncAllCommands, syncGuildCommands } from "./
 import { startInternalApi } from "./internal/api.js";
 import { analytics } from "./modules/analytics.js";
 import { checkMessage } from "./modules/automod.js";
-import { onMemberJoin as securityJoin, trackDestructive } from "./modules/security.js";
+import { onMemberJoin as securityJoin, relaxOldSecurityDefaults, trackDestructive } from "./modules/security.js";
 import { onJoin, onLeave } from "./modules/welcome.js";
 import { handleMessageXp } from "./modules/leveling.js";
 import { fireAutomations, invalidateAutomations, startScheduledAutomations } from "./modules/automation.js";
@@ -73,6 +73,7 @@ client.once(Events.ClientReady, async (c) => {
   startScheduler();
   await loadTempVoice().catch((err) => log.warn({ err }, "temp voice recovery failed"));
   for (const g of c.guilds.cache.values()) void serverLogs.cacheInvites(g);
+  for (const g of c.guilds.cache.values()) void relaxOldSecurityDefaults(g.id).then((done) => done && log.info({ guild: g.id }, "moved to the lenient security defaults")).catch(() => undefined);
   runtime.ready = true;
   log.info("MOTH is ready");
 });

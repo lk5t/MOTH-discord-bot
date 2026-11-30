@@ -1,6 +1,6 @@
 import { AuditLogEvent, ChannelType, GuildVerificationLevel, PermissionFlagsBits, type Guild, type GuildMember, type GuildBasedChannel } from "discord.js";
 import { eq } from "drizzle-orm";
-import { getDb, getGuildConfig, guildState, publishEvent, securityEvents, securityThresholds, type GuildConfig } from "@moth/core";
+import { getDb, getGuildConfig, guildState, publishEvent, securityEvents, securityThresholds, updateGuildConfig, type GuildConfig } from "@moth/core";
 import { brandEmbed, BRAND } from "../lib/embeds.js";
 import { sendLog } from "../lib/logs.js";
 import { log } from "../context.js";
@@ -34,12 +34,12 @@ export function scoreAccount(member: GuildMember, cfg: GuildConfig["security"]):
   if (ageDays < 1) signals.push({ signal: "account created less than 24h ago", weight: 45 });
   else if (ageDays < cfg.minAccountAgeDays) signals.push({ signal: `account younger than ${cfg.minAccountAgeDays} days`, weight: 30 });
   else if (ageDays < 30) signals.push({ signal: "account younger than 30 days", weight: 10 });
-  if (!u.avatar) signals.push({ signal: "default avatar", weight: 15 });
-  if (looksGenerated(u.username)) signals.push({ signal: "auto-generated looking username", weight: 15 });
+  if (!u.avatar) signals.push({ signal: "default avatar", weight: 10 });
+  if (looksGenerated(u.username)) signals.push({ signal: "auto-generated looking username", weight: 10 });
   if (/(discord\.gg|nitro|free|gift|steam|airdrop)/i.test(u.username + (u.globalName ?? ""))) signals.push({ signal: "scam-associated keywords in name", weight: 25 });
   if (u.flags?.has("Spammer")) signals.push({ signal: "flagged by Discord as a likely spammer", weight: 60 });
   const recentJoins = joins.get(member.guild.id)?.length ?? 0;
-  if (recentJoins > 5) signals.push({ signal: `joined during a burst of ${recentJoins} joins`, weight: 10 });
+  if (recentJoins > 10) signals.push({ signal: `joined during a burst of ${recentJoins} joins`, weight: 10 });
   return { score: Math.min(100, signals.reduce((n, s) => n + s.weight, 0)), signals };
 }
 
@@ -80,7 +80,8 @@ export async function onMemberJoin(member: GuildMember): Promise<void> {
     let action = cfg.security.suspiciousAction;
     if (inRaid && action === "flag") action = "timeout";
     if (action === "timeout" || action === "kick" || action === "ban") {
-      await executeModAction({ guild, target: member, moderator: guild.client.user, type: action, durationMs: action === "timeout" ? 3_600_000 : null, automated: true, reason: "Suspicious account", explanation }).catch(() => undefined);
+      // Short quarantine: long enough to stop a raid, short enough not to punish a real new member.
+      await executeModAction({ guild, target: member, moderator: guild.client.user, type: action, durationMs: action === "timeout" ? 15 * 60_000 : null, automated: true, reason: "Suspicious account", explanation }).catch(() => undefined);
     }
     await sendLog(guild, "security", brandEmbed("⚠️ Suspicious account joined", `<@${member.id}> \`${member.user.username}\`\n**Score:** ${report.score}/100\n**Signals:**\n${report.signals.map((s) => `• ${s.signal} (+${s.weight})`).join("\n")}\n**Action:** ${action}`, BRAND.warning).setThumbnail(member.user.displayAvatarURL()));
     await record(guild, "suspicious_account", report.score >= 80 ? "high" : "medium", `${member.user.username} scored ${report.score}/100.`, explanation, action, member.id);
@@ -200,6 +201,9 @@ export async function trackDestructive(guild: Guild, kind: "channel" | "role" | 
   if (!entry?.executorId || Date.now() - entry.createdTimestamp > 10_000) return;
   const actor = entry.executorId;
   if (actor === guild.client.user.id || actor === guild.ownerId) return;
+  // Members with a trusted role (e.g. co-owners doing a cleanup) are never treated as a nuke.
+  const actorMember = await guild.members.fetch(actor).catch(() => null);
+  if (actorMember?.roles.cache.some((r) => cfg.security.trustedRoleIds.includes(r.id))) return;
   const k = `${guild.id}:${actor}:${kind}`;
   const win = cfg.security.antiNuke.perSeconds * 1000;
   const list = (nukeActions.get(k) ?? []).filter((x) => Date.now() - x < win); list.push(Date.now()); nukeActions.set(k, list);
@@ -216,4 +220,17 @@ export async function trackDestructive(guild: Guild, kind: "channel" | "role" | 
   const summary = `<@${actor}> performed ${list.length} ${kind} ${kind === "ban" ? "bans" : "deletions"} within ${cfg.security.antiNuke.perSeconds}s (limit ${limit}).`;
   await sendLog(guild, "security", brandEmbed("🛑 Anti-nuke triggered", `${summary}\n**Action:** ${action}`, BRAND.danger), cfg.security.alertRoleIds.map((r) => `<@&${r}>`).join(" ") || undefined);
   await record(guild, "nuke_attempt", "critical", summary.replace(/<@|>/g, ""), { actor, kind, count: list.length }, action, actor);
+}
+
+/**
+ * Servers still on the old, stricter defaults (never customised) move to the
+ * new lenient ones. Anything an admin changed is left alone.
+ */
+export async function relaxOldSecurityDefaults(guildId: string): Promise<boolean> {
+  const s = (await getGuildConfig(guildId)).security;
+  const untouched = s.raidAction === "lockdown" && s.joinSpike.joins === 10 && s.joinSpike.perSeconds === 30 && s.raidModeMinutes === 15
+    && s.minAccountAgeDays === 3 && s.antiNuke.maxChannelDeletes === 3 && s.antiNuke.maxRoleDeletes === 3 && s.antiNuke.maxBans === 5;
+  if (!untouched) return false;
+  await updateGuildConfig(guildId, { security: { raidAction: "alert", joinSpike: { joins: 15, perSeconds: 30 }, raidModeMinutes: 10, minAccountAgeDays: 1, antiNuke: { ...s.antiNuke, maxChannelDeletes: 5, maxRoleDeletes: 5, maxBans: 8 } } }, { source: "system" });
+  return true;
 }

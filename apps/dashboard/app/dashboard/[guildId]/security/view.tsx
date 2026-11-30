@@ -83,7 +83,7 @@ function Protection({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuil
         <Card title="Join-spike detection" subtitle="Base thresholds — scaled by sensitivity">
           <div className="grid g2"><Field label="Joins"><NumberInput value={s.joinSpike.joins} min={3} max={500} onChange={(v) => set({ joinSpike: { ...s.joinSpike, joins: v } })} /></Field><Field label="Within seconds"><NumberInput value={s.joinSpike.perSeconds} min={5} max={600} onChange={(v) => set({ joinSpike: { ...s.joinSpike, perSeconds: v } })} /></Field></div>
           <div className="grid g2 mt">
-            <Field label="Raid response"><Select value={s.raidAction} onChange={(v) => set({ raidAction: v as typeof s.raidAction })} options={[{ value: "alert", label: "Alert staff only" }, { value: "lockdown", label: "Lock down server" }, { value: "kick-new", label: "Kick new joiners" }, { value: "ban-new", label: "Ban new joiners" }]} /></Field>
+            <Field label="Raid response"><Select value={s.raidAction} onChange={(v) => set({ raidAction: v as typeof s.raidAction })} options={[{ value: "alert", label: "Gentle (recommended): alert staff, raise verification, quarantine only suspicious joiners" }, { value: "lockdown", label: "Strict: lock down the whole server" }, { value: "kick-new", label: "Kick new joiners" }, { value: "ban-new", label: "Ban new joiners" }]} /></Field>
             <Field label="Raid mode lasts (minutes)"><NumberInput value={s.raidModeMinutes} min={1} max={1440} onChange={(v) => set({ raidModeMinutes: v })} /></Field>
           </div>
           <ToggleRow title="Automatic recovery" description="End raid mode and restore permissions once joins return to normal." checked={s.autoRecover} onChange={(v) => set({ autoRecover: v })} />

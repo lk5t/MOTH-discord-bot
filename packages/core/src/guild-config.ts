@@ -130,11 +130,12 @@ export const guildConfigSchema = z.object({
     enabled: z.boolean().default(true),
     /** Presets tune all thresholds: low = few interventions, paranoid = very aggressive. */
     sensitivity: z.enum(["low", "medium", "high", "paranoid"]).default("medium"),
-    joinSpike: z.object({ joins: z.number().int().min(3).max(500).default(10), perSeconds: z.number().int().min(5).max(600).default(30) }).prefault({}),
-    minAccountAgeDays: z.number().int().min(0).max(365).default(3),
+    joinSpike: z.object({ joins: z.number().int().min(3).max(500).default(15), perSeconds: z.number().int().min(5).max(600).default(30) }).prefault({}),
+    minAccountAgeDays: z.number().int().min(0).max(365).default(1),
     suspiciousAction: z.enum(["none", "flag", "timeout", "kick", "ban"]).default("flag"),
-    raidAction: z.enum(["alert", "lockdown", "kick-new", "ban-new"]).default("lockdown"),
-    raidModeMinutes: z.number().int().min(1).max(1440).default(15),
+    /** alert = raise verification + quarantine only suspicious joiners (nobody else is affected). */
+    raidAction: z.enum(["alert", "lockdown", "kick-new", "ban-new"]).default("alert"),
+    raidModeMinutes: z.number().int().min(1).max(1440).default(10),
     autoRecover: z.boolean().default(true),
     raiseVerificationOnRaid: z.boolean().default(true),
     alertRoleIds: ids,
@@ -142,9 +143,9 @@ export const guildConfigSchema = z.object({
     lockdownChannelIds: ids,
     antiNuke: z.object({
       enabled: z.boolean().default(true),
-      maxChannelDeletes: z.number().int().min(1).max(50).default(3),
-      maxRoleDeletes: z.number().int().min(1).max(50).default(3),
-      maxBans: z.number().int().min(1).max(100).default(5),
+      maxChannelDeletes: z.number().int().min(1).max(50).default(5),
+      maxRoleDeletes: z.number().int().min(1).max(50).default(5),
+      maxBans: z.number().int().min(1).max(100).default(8),
       perSeconds: z.number().int().min(5).max(600).default(60),
     }).prefault({}),
   }).prefault({}),
@@ -370,7 +371,7 @@ export function securityThresholds(cfg: GuildConfig["security"]) {
   return {
     joins: Math.max(3, Math.round(cfg.joinSpike.joins * scale)),
     perSeconds: cfg.joinSpike.perSeconds,
-    suspicionScore: { low: 80, medium: 65, high: 50, paranoid: 35 }[cfg.sensitivity],
+    suspicionScore: { low: 90, medium: 75, high: 60, paranoid: 45 }[cfg.sensitivity],
     minAccountAgeDays: cfg.minAccountAgeDays,
   };
 }
