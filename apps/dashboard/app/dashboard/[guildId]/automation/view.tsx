@@ -19,8 +19,8 @@ export function AutomationView() {
   return (
     <>
       <PageHead title="Automation" description="Event-driven workflows, schedules, welcome flows and role menus — build visually or describe them to MOTH AI." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "recipes", label: "Recipes" }, { value: "workflows", label: "My workflows" }, { value: "welcome", label: "Welcome & auto-roles" }, { value: "menus", label: "Role menus" }, { value: "runs", label: "Run log" }]} />
-      {tab === "recipes" && <Recipes onDone={() => setTab("workflows")} />}{tab === "workflows" && <Workflows />}{tab === "welcome" && <Welcome />}{tab === "menus" && <Menus />}{tab === "runs" && <Runs />}
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "recipes", label: "Recipes" }, { value: "workflows", label: "My workflows" }, { value: "menus", label: "Role menus" }]} />
+      {tab === "recipes" && <Recipes onDone={() => setTab("workflows")} />}{tab === "workflows" && <><Workflows /><div className="mt"><div className="field-label mb">Recent runs</div><Runs /></div></>}{tab === "welcome" && <Welcome />}{tab === "menus" && <Menus />}{tab === "runs" && <Runs />}
     </>
   );
 }
@@ -106,7 +106,7 @@ function Recipes({ onDone }: { onDone: () => void }) {
   </>;
 }
 
-function Welcome() {
+export function Welcome() {
   const cfg = useGuildConfig();
   if (!cfg.config) return <Skeleton h={300} />;
   const c = cfg.config;
@@ -175,7 +175,7 @@ function Menus() {
   );
 }
 
-function Runs() {
+export function Runs() {
   const { guildId } = useGuild();
   const q = useApi<{ rows: Auto[]; runs: Run[] }>(`/api/guilds/${guildId}/automations`, { refreshMs: 15_000 });
   const name = (id: string) => q.data?.rows.find((a) => a.id === id)?.name ?? "deleted";

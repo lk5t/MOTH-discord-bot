@@ -50,7 +50,7 @@ export function OverviewView() {
     can("admin") && { href: "bot", icon: "🎮", title: "Follow a game", sub: "Patch notes in a channel" },
     can("moderator") && { href: "moderation", icon: "🛡️", title: "Moderation", sub: `${fmtNum(d?.week.cases ?? 0)} actions this week` },
     can("moderator") && { href: "tickets", icon: "🎫", title: "Tickets", sub: `${fmtNum(d?.openTickets ?? 0)} open` },
-    can("admin") && { href: "settings", icon: "⚙️", title: "Settings", sub: "Colour, logs, backups" },
+    can("viewer") && { href: "analytics", icon: "📈", title: "Analytics", sub: "Growth and activity" },
   ].filter(Boolean) as { href: string; icon: string; title: string; sub: string }[];
 
   return (

@@ -11,9 +11,9 @@ export function SettingsView() {
   const [tab, setTab] = useState<"general" | "community" | "backups" | "members" | "access" | "history">("general");
   return (
     <>
-      <PageHead title="Server Settings" description="Complete configuration management, backups, dashboard access and change history." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "general", label: "General & logging" }, { value: "community", label: "Community features" }, { value: "backups", label: "Backups" }, { value: "members", label: "Member backup" }, { value: "access", label: "Dashboard access" }, { value: "history", label: "Change history" }]} />
-      {tab === "general" && <General />}{tab === "community" && <Community />}{tab === "backups" && <Backups />}{tab === "members" && <MemberBackup />}{tab === "access" && <Access />}{tab === "history" && <History />}
+      <PageHead title="Server Settings" description="Colour, log channels, backups and who can use the dashboard." />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "general", label: "General" }, { value: "backups", label: "Backups" }, { value: "access", label: "Access & history" }]} />
+      {tab === "general" && <General />}{tab === "community" && <Community />}{tab === "backups" && <><Backups /><div className="mt"><MemberBackup /></div></>}{tab === "access" && <><Access /><div className="mt"><History /></div></>}
     </>
   );
 }
@@ -41,7 +41,7 @@ function General() {
   </>;
 }
 
-function Community() {
+export function Community() {
   const cfg = useGuildConfig();
   if (!cfg.config) return <Skeleton h={300} />;
   const { leveling: lv, economy: eco, achievements: ach, community: com } = cfg.config;
@@ -156,7 +156,7 @@ function History() {
 
 type PullStatus = { running: boolean; sourceGuildId: string; total: number; added: number; already: number; failed: number; revoked: number; startedAt: string; finishedAt?: string; error?: string };
 type MB = { here: { total: number; active: number }; canPull: boolean; sources: { id: string; name: string; active: boolean; total: number; restorable: number; last: string | null }[]; status: PullStatus | null };
-function MemberBackup() {
+export function MemberBackup() {
   const { guildId, level } = useGuild();
   const toast = useToast(); const confirm = useConfirm();
   const cfg = useGuildConfig();

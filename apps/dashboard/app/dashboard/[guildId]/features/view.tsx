@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { FEATURES, FEATURE_CATEGORIES, type FeatureDef } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
 import { api } from "@/components/hooks";
-import { Chip, Input, PageHead, Skeleton, Switch, useToast } from "@/components/ui";
+import { Button, Chip, Input, Modal, PageHead, Skeleton, Switch, useToast } from "@/components/ui";
+import { FEATURE_PANELS } from "./panels";
 
 type Result = { on: boolean; items: { action: string; name: string }[]; notes: string[]; errors: string[] };
 
@@ -16,6 +17,7 @@ export function FeaturesView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState("");
+  const [panel, setPanel] = useState<FeatureDef | null>(null);
   const isOn = (f: FeatureDef) => override[f.key] ?? (cfg.config ? f.isOn(cfg.config) : false);
   const shown = useMemo(() => FEATURES.filter((f) => !filter || `${f.name} ${f.description}`.toLowerCase().includes(filter.toLowerCase())), [filter]);
   const onCount = cfg.config ? FEATURES.filter((f) => isOn(f)).length : 0;
@@ -35,7 +37,7 @@ export function FeaturesView() {
 
   return (
     <>
-      <PageHead title="Features" description="Switch anything on and MOTH sets it up for you — channels, roles and panels included. Switch it off any time; your settings are kept." />
+      <PageHead title="Features" description="Switch anything on and MOTH sets it up for you. Everything works with the defaults — Customise only if you want to." />
       <div className="row mb wrap">
         <div className="grow" style={{ minWidth: 220 }}><Input placeholder="Search features…" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         {cfg.config && <Chip tone="ok">{onCount} of {FEATURES.length} on</Chip>}
@@ -50,16 +52,20 @@ export function FeaturesView() {
             return <div key={f.key} className="card" style={{ borderColor: on ? "var(--crimson-dim, #5a1020)" : undefined, display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="row between" style={{ alignItems: "flex-start" }}>
                 <div className="row" style={{ alignItems: "flex-start" }}><span style={{ fontSize: 24, lineHeight: 1 }}>{f.icon}</span><div><b>{f.name}</b><div className="small muted" style={{ marginTop: 4 }}>{f.description}</div></div></div>
-                <Switch checked={on} disabled={busy === f.key} onChange={(v) => flip(f, v)} label={f.name} />
+                {f.toggle !== false && <Switch checked={on} disabled={busy === f.key} onChange={(v) => flip(f, v)} label={f.name} />}
               </div>
               <div className="row between small" style={{ marginTop: "auto" }}>
-                <span className="faint">{busy === f.key ? (on ? "Setting up…" : "Turning off…") : on ? (f.hint ?? "On") : f.packs?.length ? "Creates what it needs when switched on" : "Off"}</span>
-                <Link className="small" href={`/dashboard/${guildId}/${f.settings}`} style={{ color: "var(--text-2)" }}>Settings →</Link>
+                <span className="faint">{busy === f.key ? (on ? "Setting up…" : "Turning off…") : f.toggle === false ? (on ? "In use" : "Not used yet") : on ? (f.hint ?? "On") : f.packs?.length ? "Sets itself up when switched on" : "Off"}</span>
+                {FEATURE_PANELS[f.key] ? <Button size="sm" variant="ghost" onClick={() => setPanel(f)}>Customise</Button>
+                  : <Link className="small" href={`/dashboard/${guildId}/${f.settings}`} style={{ color: "var(--text-2)" }}>Settings →</Link>}
               </div>
             </div>;
           })}</div>
         </section>;
       })}
+      <Modal open={!!panel} onClose={() => setPanel(null)} wide title={panel ? <span>{panel.icon} {panel.name}</span> : ""}>
+        {panel && <div className="stack"><div className="small muted">{panel.description}</div>{FEATURE_PANELS[panel.key]?.()}</div>}
+      </Modal>
     </>
   );
 }

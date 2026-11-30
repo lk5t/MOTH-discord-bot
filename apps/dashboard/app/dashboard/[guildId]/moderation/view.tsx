@@ -18,8 +18,8 @@ export function ModerationView() {
   const cfg = useGuildConfig();
   return (
     <>
-      <PageHead title="Moderation" description="Cases, automatic moderation, punishment rules and appeals. Every setting is also available through Discord commands." actions={can("moderator") && <QuickAction />} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "cases", label: "Cases" }, ...(can("admin") ? [{ value: "automod" as const, label: "Auto-moderation" }, { value: "escalation" as const, label: "Punishments" }] : []), { value: "appeals", label: "Appeals" }, ...(can("admin") ? [{ value: "settings" as const, label: "Settings" }] : [])]} />
+      <PageHead title="Moderation" description="Everything MOTH and your staff have done. Auto-moderation rules live in Features → Auto-moderation." actions={can("moderator") && <QuickAction />} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "cases", label: "Cases" }, { value: "appeals", label: "Appeals" }]} />
       {tab === "cases" && <Cases />}
       {tab === "appeals" && <Appeals />}
       {tab !== "cases" && tab !== "appeals" && (!cfg.config ? <Skeleton h={300} /> : <>
@@ -115,7 +115,7 @@ function RuleCard<K extends "spam" | "duplicates" | "mentions" | "links" | "invi
   );
 }
 
-function Automod({ c, set }: { c: AM; set: (p: Partial<AM>) => void }) {
+export function Automod({ c, set }: { c: AM; set: (p: Partial<AM>) => void }) {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <Card accent><ToggleRow title="Auto-moderation" description="Master switch. Staff with Manage Messages are always exempt." checked={c.enabled} onChange={(v) => set({ enabled: v })} />
@@ -147,7 +147,7 @@ function Automod({ c, set }: { c: AM; set: (p: Partial<AM>) => void }) {
   );
 }
 
-function Escalation({ c, set }: { c: GuildConfig["moderation"]; set: (p: Partial<GuildConfig["moderation"]>) => void }) {
+export function Escalation({ c, set }: { c: GuildConfig["moderation"]; set: (p: Partial<GuildConfig["moderation"]>) => void }) {
   const rules = [...c.escalation].sort((a, b) => a.warnings - b.warnings);
   return (
     <Card title="Escalating punishments" subtitle="When a member reaches a number of active warnings, MOTH applies the matching action automatically.">
@@ -166,7 +166,7 @@ function Escalation({ c, set }: { c: GuildConfig["moderation"]; set: (p: Partial
   );
 }
 
-function ModSettings({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuildConfig> }) {
+export function ModSettings({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuildConfig> }) {
   const m = c.moderation;
   return (
     <div className="grid g2">

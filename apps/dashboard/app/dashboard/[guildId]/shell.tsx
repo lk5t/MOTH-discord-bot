@@ -30,6 +30,8 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
   const allowed = useMemo(() => new Set(nav.map((n) => n.key)), [nav]);
   const areas = AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => allowed.has(p.key)) })).filter((a) => a.pages.length);
   const current = areas.find((a) => a.key === area.key);
+  // Tabs show the visible pages (plus a hidden one while you're on it).
+  const tabs = current?.pages.filter((p) => !p.hidden || p.key === page) ?? [];
   const href = (p: string) => `/dashboard/${guild.id}/${p === "overview" ? "" : p}`;
 
   useLive(guild.id, "*", (e) => { if (e.type !== "analytics.tick") { setLive(true); setTimeout(() => setLive(false), 2000); } });
@@ -60,7 +62,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
           <button type="button" className="search-btn" onClick={() => setPalette(true)}><I.search /><span className="grow">Search</span><span className="kbd">⌘K</span></button>
           <nav className="areas">
             {areas.map((a) => { const Icon = iconOf(a.icon); return (
-              <Link key={a.key} href={href(a.pages[0].key)} className={`area ${a.key === area.key ? "active" : ""}`}>
+              <Link key={a.key} href={href((a.pages.find((p) => !p.hidden) ?? a.pages[0]).key)} className={`area ${a.key === area.key ? "active" : ""}`}>
                 <Icon /><span><b>{a.label}</b><small>{a.blurb}</small></span>
               </Link>
             ); })}
@@ -77,8 +79,8 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
             <div className="topbar-title">
               <Link href="/dashboard" className="brand-mark mobile-only" aria-label="All servers"><MothMark /></Link>
               <span className="topbar-area">{current?.label ?? "Home"}</span>
-              {current && current.pages.length > 1 && <nav className="subnav">
-                {current.pages.map((p) => <Link key={p.key} href={href(p.key)} className={p.key === page ? "on" : ""}>{p.label}</Link>)}
+              {tabs.length > 1 && <nav className="subnav">
+                {tabs.map((p) => <Link key={p.key} href={href(p.key)} className={p.key === page ? "on" : ""}>{p.label}</Link>)}
               </nav>}
             </div>
             <div className="row">
@@ -90,7 +92,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
         </div>
 
         <nav className="bottom-nav">
-          {areas.map((a) => { const Icon = iconOf(a.icon); return <Link key={a.key} href={href(a.pages[0].key)} className={a.key === area.key ? "on" : ""}><Icon /><span>{a.label}</span></Link>; })}
+          {areas.map((a) => { const Icon = iconOf(a.icon); return <Link key={a.key} href={href((a.pages.find((p) => !p.hidden) ?? a.pages[0]).key)} className={a.key === area.key ? "on" : ""}><Icon /><span>{a.label}</span></Link>; })}
         </nav>
         <CommandPalette guildId={guild.id} allowed={allowed} open={palette} onClose={closePalette} />
       </div>

@@ -20,7 +20,7 @@ export function TicketsView() {
   return (
     <>
       <PageHead title="Tickets" description="Private support channels with claiming, priorities, forms and transcripts." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "queue", label: "Tickets" }, ...(can("admin") ? [{ value: "panels" as const, label: "Panels" }, { value: "settings" as const, label: "Settings" }] : [])]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "queue", label: "Tickets" }, ...(can("admin") ? [{ value: "panels" as const, label: "Panels" }] : [])]} />
       {tab === "queue" && <Queue />}{tab === "panels" && <Panels />}{tab === "settings" && <Settings />}
     </>
   );
@@ -124,7 +124,7 @@ function Panels() {
   );
 }
 
-function Settings() {
+export function Settings() {
   const cfg = useGuildConfig();
   if (!cfg.config) return <Skeleton h={300} />;
   const t = cfg.config.tickets;

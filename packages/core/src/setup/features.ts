@@ -20,6 +20,8 @@ export interface FeatureDef {
   settings: string;
   /** Shown under the switch when on — what to tell members. */
   hint?: string;
+  /** false = nothing to switch, only settings (e.g. lists like channel rules). */
+  toggle?: boolean;
 }
 
 export const FEATURES: FeatureDef[] = [
@@ -40,8 +42,11 @@ export const FEATURES: FeatureDef[] = [
   { key: "suggestions", name: "Suggestions", icon: "💡", category: "Community", description: "Members post ideas in #suggestions, everyone votes, staff approve or deny.", isOn: (c) => c.suggestions.enabled, packs: ["suggestions"], off: () => ({ suggestions: { enabled: false } }), settings: "tools", hint: "Members just type an idea in #suggestions." },
   { key: "starboard", name: "Starboard", icon: "⭐", category: "Community", description: "Messages that get 3+ ⭐ are reposted to #starboard.", isOn: (c) => c.starboard.enabled, packs: ["starboard"], off: () => ({ starboard: { enabled: false } }), settings: "tools" },
   { key: "voice", name: "Join-to-create voice", icon: "🔊", category: "Community", description: "Join “➕ Create a room” to get your own voice channel; it disappears when empty.", isOn: (c) => c.tempVoice.enabled, packs: ["voice"], off: () => ({ tempVoice: { enabled: false } }), settings: "tools" },
+  { key: "channelRules", name: "Channel rules", icon: "📐", category: "Community", toggle: false, description: "Media-only galleries, auto-threads, auto-publish, auto-react and post limits for specific channels.", isOn: (c) => c.channelRules.length > 0, off: () => ({}), settings: "tools" },
+  { key: "sticky", name: "Sticky messages", icon: "📌", category: "Community", toggle: false, description: "A message that always stays at the bottom of a channel — rules, formats, links.", isOn: (c) => c.sticky.length > 0, off: () => ({}), settings: "tools" },
   { key: "stats", name: "Live stats channels", icon: "📊", category: "Community", description: "Member and boost counters at the top of the server.", isOn: (c) => c.statsChannels.length > 0, packs: ["stats"], off: () => ({ statsChannels: [] }), settings: "tools" },
   // Engagement
+  { key: "cards", name: "Image cards", icon: "🖼️", category: "Engagement", description: "Generated images for welcomes, level-ups, /rank, /leaderboard and /server in your server's colours.", isOn: (c) => c.cards.rank || c.cards.welcome, on: () => ({ cards: { rank: true, welcome: true } }), off: () => ({ cards: { rank: false, welcome: false } }), settings: "bot" },
   { key: "economy", name: "Economy & daily rewards", icon: "🪙", category: "Engagement", description: "Coins for chatting, /daily streaks and a role shop.", isOn: (c) => c.economy.enabled, on: () => ({ economy: { enabled: true } }), off: () => ({ economy: { enabled: false } }), settings: "settings" },
   { key: "achievements", name: "Achievements", icon: "🎖️", category: "Engagement", description: "Badges for milestones, shown on /profile.", isOn: (c) => c.achievements.enabled, on: () => ({ achievements: { enabled: true } }), off: () => ({ achievements: { enabled: false } }), settings: "settings" },
   { key: "counting", name: "Counting channel", icon: "🔢", category: "Engagement", description: "A #counting channel game with a record score.", isOn: (c) => c.counting.enabled, packs: ["counting"], off: () => ({ counting: { enabled: false } }), settings: "bot" },

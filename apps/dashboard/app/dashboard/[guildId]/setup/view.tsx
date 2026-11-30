@@ -87,7 +87,7 @@ export function SetupView() {
 }
 
 type Report = { at: string; reason: string; actions: string[] };
-function Autopilot() {
+export function Autopilot() {
   const { guildId } = useGuild();
   const cfg = useGuildConfig();
   const toast = useToast();

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import type { GuildConfig } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
@@ -21,7 +22,6 @@ const SENS = [
 export function SecurityView() {
   const { guildId, can } = useGuild();
   const toast = useToast(); const confirm = useConfirm();
-  const [tab, setTab] = useState<"status" | "protection" | "log">("status");
   const q = useApi<SecData>(`/api/guilds/${guildId}/security`);
   useLive(guildId, ["security.event"], () => void q.reload());
   const cfg = useGuildConfig();
@@ -43,9 +43,8 @@ export function SecurityView() {
   const sev = (s: string) => (["high", "critical"].includes(s) ? "crim" : s === "medium" ? "warn" : s === "info" ? "ok" : "info") as "crim";
   return (
     <>
-      <PageHead title="Security" description="Anti-raid, suspicious-account detection, anti-nuke and emergency lockdown." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "status", label: "Status" }, ...(can("admin") ? [{ value: "protection" as const, label: "Protection settings" }] : []), { value: "log", label: "Security log" }]} />
-      {tab === "status" && <div className="stack" style={{ gap: 16 }}>
+      <PageHead title="Security" description="Live protection status. Emergency buttons are here; protection settings live in Features." actions={can("admin") && <Link className="btn" href={`/dashboard/${guildId}/features`}><I.settings /> Protection settings</Link>} />
+      <div className="stack" style={{ gap: 16 }}>
         <div className="grid g3">
           <Card accent={!!st?.lockdown} title="Lockdown" subtitle={st?.lockdown ? "Public channels are locked" : "Server is open"} actions={<span className={`dot ${st?.lockdown ? "bad pulse" : "ok"}`} />}>
             {can("admin") && (st?.lockdown ? <Button onClick={() => lockdown(false)} loading={busy} icon={<I.unlock />}>Lift lockdown & restore</Button> : <Button variant="danger" onClick={() => lockdown(true)} loading={busy} icon={<I.lock />}>Emergency lockdown</Button>)}
@@ -59,18 +58,15 @@ export function SecurityView() {
         </div>
         <div className="grid g3">
           <Card title="Events · 30 days"><BarList items={(q.data?.byType ?? []).map((t) => ({ label: t.type.replace(/_/g, " "), value: Number(t.n) }))} /></Card>
-          <Card className="span2" title="Recent events">{!q.data ? <Skeleton h={160} /> : !q.data.events.length ? <Empty title="No security events" /> : q.data.events.slice(0, 8).map((e) => <div key={e.id} className="list-item" style={{ cursor: "pointer" }} onClick={() => setDetail(e)}><Chip tone={sev(e.severity)}>{e.severity}</Chip><div className="grow small">{e.summary}<div className="faint">{e.type}{e.actionTaken ? ` · ${e.actionTaken}` : ""}</div></div><span className="small faint nowrap">{timeAgo(e.createdAt)}</span></div>)}</Card>
+          <Card className="span2" title="Recent events">{!q.data ? <Skeleton h={160} /> : !q.data.events.length ? <Empty title="No security events" /> : q.data.events.slice(0, 25).map((e) => <div key={e.id} className="list-item" style={{ cursor: "pointer" }} onClick={() => setDetail(e)}><Chip tone={sev(e.severity)}>{e.severity}</Chip><div className="grow small">{e.summary}<div className="faint">{e.type}{e.actionTaken ? ` · ${e.actionTaken}` : ""}</div></div><span className="small faint nowrap">{timeAgo(e.createdAt)}</span></div>)}</Card>
         </div>
-      </div>}
-      {tab === "protection" && (cfg.config ? <Protection c={cfg.config} cfg={cfg} /> : <Skeleton h={300} />)}
-      {tab === "log" && <Card>{!q.data ? <Skeleton h={300} /> : <div className="table-wrap"><table className="t"><thead><tr><th>Severity</th><th>Event</th><th>Summary</th><th>Action</th><th>When</th></tr></thead><tbody>{q.data.events.map((e) => <tr key={e.id} className="click" onClick={() => setDetail(e)}><td><Chip tone={sev(e.severity)}>{e.severity}</Chip></td><td className="small">{e.type}</td><td className="small">{e.summary}</td><td className="small faint">{e.actionTaken ?? "—"}</td><td className="small faint nowrap">{fmtDate(e.createdAt)}</td></tr>)}</tbody></table></div>}</Card>}
+      </div>
       <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.type.replace(/_/g, " ") ?? ""} wide>{detail && <div className="stack"><div>{detail.summary}</div><div className="small faint">{fmtDate(detail.createdAt)} · action: {detail.actionTaken ?? "none"}</div>{detail.details && <pre className="card flat small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify(detail.details, null, 2)}</pre>}</div>}</Modal>
-      {cfg.config && <SaveBar dirty={cfg.dirty} saving={cfg.saving} onSave={cfg.save} onReset={cfg.reset} />}
     </>
   );
 }
 
-function Protection({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuildConfig> }) {
+export function Protection({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuildConfig> }) {
   const s = c.security;
   const set = (p: Partial<GuildConfig["security"]>) => cfg.update("security", p);
   return (

@@ -14,10 +14,9 @@ export function BotView() {
   const [tab, setTab] = useState<Tab>("updates");
   return (
     <>
-      <PageHead title="Bot" description="Game & content updates, scheduled posts, applications, modmail, bump reminders, counting and MOTH's look in this server." />
+      <PageHead title="Bot" description="Game & content updates, scheduled posts and applications. Modmail, bump reminders, counting and image cards are in Features." />
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: "updates", label: "Game & content updates" }, { value: "posts", label: "Scheduled posts" }, { value: "applications", label: "Applications" },
-        { value: "modmail", label: "Modmail" }, { value: "fun", label: "Bump & counting" }, { value: "profile", label: "Profile & cards" },
       ]} />
       {tab === "updates" && <Updates />}{tab === "posts" && <Posts />}{tab === "applications" && <Applications />}
       {tab === "modmail" && <Modmail />}{tab === "fun" && <Fun />}{tab === "profile" && <Profile />}
@@ -194,7 +193,7 @@ function Applications() {
 }
 
 // ───────── Modmail ─────────
-function Modmail() {
+export function Modmail() {
   const cfg = useGuildConfig();
   if (!cfg.config) return <Skeleton h={200} />;
   const m = cfg.config.modmail;
@@ -219,7 +218,7 @@ function Modmail() {
 }
 
 // ───────── Bump & counting ─────────
-function Fun() {
+export function Fun() {
   const cfg = useGuildConfig();
   if (!cfg.config) return <Skeleton h={200} />;
   const { bump: b, counting: c } = cfg.config;
@@ -242,7 +241,7 @@ function Fun() {
 }
 
 // ───────── Profile & cards ─────────
-function Profile() {
+export function Profile() {
   const cfg = useGuildConfig();
   if (!cfg.config) return <Skeleton h={200} />;
   const { bot, cards } = cfg.config;

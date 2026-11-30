@@ -55,7 +55,7 @@ const LOG_EVENTS: { key: keyof GuildConfig["logging"]["events"]; label: string; 
   { key: "voice", label: "Voice joins, leaves & moves", group: "Voice" },
 ];
 
-function Logging({ c, cfg }: P) {
+export function Logging({ c, cfg }: P) {
   const L = c.logging;
   const set = (p: Partial<typeof L>) => cfg.update("logging", p);
   return <div className="grid g2">
@@ -78,7 +78,7 @@ function Logging({ c, cfg }: P) {
   </div>;
 }
 
-function Voice({ c, cfg }: P) {
+export function Voice({ c, cfg }: P) {
   const T = c.tempVoice;
   const set = (p: Partial<typeof T>) => cfg.update("tempVoice", p);
   const s = useSummary();
@@ -98,7 +98,7 @@ function Voice({ c, cfg }: P) {
 }
 
 const STATUS_TONE: Record<string, "ok" | "crim" | "warn" | "info" | undefined> = { approved: "ok", implemented: "info", denied: "crim", considering: "warn" };
-function Suggestions({ c, cfg }: P) {
+export function Suggestions({ c, cfg }: P) {
   const S = c.suggestions;
   const set = (p: Partial<typeof S>) => cfg.update("suggestions", p);
   const s = useSummary();
@@ -123,7 +123,7 @@ function Suggestions({ c, cfg }: P) {
   </div>;
 }
 
-function Starboard({ c, cfg }: P) {
+export function Starboard({ c, cfg }: P) {
   const S = c.starboard;
   const set = (p: Partial<typeof S>) => cfg.update("starboard", p);
   const s = useSummary();
@@ -141,7 +141,7 @@ function Starboard({ c, cfg }: P) {
   </div>;
 }
 
-function Rules({ c, cfg }: P) {
+export function Rules({ c, cfg }: P) {
   const rules = c.channelRules;
   const names = useNames();
   const put = (i: number, p: Partial<(typeof rules)[number]>) => cfg.set("channelRules", rules.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -165,7 +165,7 @@ function Rules({ c, cfg }: P) {
   </div>;
 }
 
-function Sticky({ c, cfg }: P) {
+export function Sticky({ c, cfg }: P) {
   const list = c.sticky;
   const names = useNames();
   const [add, setAdd] = useState<string | null>(null);
@@ -183,7 +183,7 @@ function Sticky({ c, cfg }: P) {
 }
 
 const STAT_KEYS = ["members", "humans", "bots", "boosts", "online", "channels", "roles"];
-function Stats({ c, cfg }: P) {
+export function Stats({ c, cfg }: P) {
   const list = c.statsChannels;
   const s = useSummary();
   const [add, setAdd] = useState<string | null>(null);
@@ -202,7 +202,7 @@ function Stats({ c, cfg }: P) {
   </div>;
 }
 
-function Invites({ c }: P) {
+export function Invites({ c }: P) {
   const s = useSummary();
   return <div className="grid g2">
     <Card title="Top inviters" subtitle="Members still in the server vs. everyone they brought in.">
