@@ -2,7 +2,7 @@ import type { Guild } from "discord.js";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import {
   analyzeServer, architectSessions, blueprintFromBrief, blueprintFromEditBrief, compactOutline, architectSystemPrompt, architectTurnSchema, blueprintSchema, buildPlan, builtinTemplate, channelActivity, configBackups,
-  describeSnapshot, designFromPrompt, organiseBlueprint, getDb, getGuildConfig, improveTurnSchema, inferIntent, composeBlueprint, logChange, looksFresh, publishEvent,
+  describeSnapshot, designFromPrompt, designWithAI, organiseBlueprint, getDb, getGuildConfig, improveTurnSchema, inferIntent, composeBlueprint, logChange, looksFresh, publishEvent,
   recordAIUsage, resolveAIClient, normaliseName,
   type ArchitectMode, type ArchitectPlan, type Blueprint, type BlueprintInput, type ChatMessage, type GuildSnapshot, type ServerAnalysis,
 } from "@moth/core";
@@ -124,14 +124,7 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
     const signal = AbortSignal.timeout(budgetMs);
     const started = Date.now();
     try {
-      if (mode === "create" || mode === "redesign") {
-        const allPrompts = [...history.filter((m) => m.role === "user").map((m) => m.content), userMessage].join(". ");
-        const context = mode === "redesign" ? `This is a redesign of the existing server "${snap.name}". Its current channels: ${snap.channels.filter((c) => c.type !== "category").map((c) => c.name).slice(0, 60).join(", ")}.` : "";
-        const r = await blueprintFromBrief(ai, allPrompts, context, signal);
-        blueprint = r.blueprint; reply = r.reply;
-        if (mode === "redesign") { analysis = audit; reply += "\n\nExisting channels with matching names are kept and moved so their history is preserved. Everything else is listed for removal — you approve each removal."; }
-        await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, providerKind: ai.config.kind });
-      } else if (mode === "quick") {
+      if (mode === "quick") {
         const r = await blueprintFromEditBrief(ai, userMessage, compactOutline(snap), snap, signal);
         await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, providerKind: ai.config.kind });
         const h = heuristicQuickEdit([r.featurePhrase, userMessage].filter(Boolean).join(", "), snap);
@@ -148,7 +141,24 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
     }
   }
 
-  if (ai && useAI) {
+  // New servers and redesigns: the archetype designer builds; any AI only reads the request (see below).
+  if (mode === "create" || mode === "redesign") {
+    const allPrompts = [...history.filter((m) => m.role === "user").map((m) => m.content), userMessage].join(". ");
+    const tpl = userMessage.match(/^template:(\w+)/)?.[1];
+    if (tpl && builtinTemplate(tpl)) {
+      blueprint = builtinTemplate(tpl)!;
+      reply = `Loaded the **${tpl}** template. Tell me what to change, or approve it.`;
+    } else {
+      const existingNames = mode === "redesign" ? snap.channels.map((c) => c.name) : undefined;
+      const budgetMs = Number(process.env.ARCHITECT_AI_BUDGET_MS) || 30_000;
+      const r = await designWithAI(ai, allPrompts, { serverName: snap.name, existingNames }, AbortSignal.timeout(budgetMs)).catch(() => designWithAI(null, allPrompts, { serverName: snap.name, existingNames }));
+      if (r.usage && ai) await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, providerKind: ai.config.kind });
+      blueprint = r.blueprint; reply = r.reply;
+      if (mode === "redesign") { analysis = audit; reply += "\n\nChannels that match the new layout are kept and moved, so their message history stays. Everything else is listed for removal — nothing is deleted until you approve it."; }
+    }
+  }
+
+  if (ai && useAI && mode !== "create" && mode !== "redesign") {
     const context = [
       `CURRENT SERVER:\n${describeSnapshot(snap)}`,
       audit ? `AUTOMATED AUDIT (score ${audit.score}/100):\n${audit.findings.map((f) => `- [${f.severity}] ${f.title}: ${f.detail}`).join("\n")}` : "",

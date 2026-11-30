@@ -1,5 +1,6 @@
 import type { BlueprintInput, BlueprintCategory } from "./blueprint.js";
 import { blueprintSchema, type Blueprint } from "./blueprint.js";
+import { designFromRequest } from "./designer.js";
 
 /**
  * Built-in blueprint templates and the offline "heuristic architect" that
@@ -303,20 +304,26 @@ function faqText(i: DesignIntent) {
 
 /** Built-in reusable blueprint templates. */
 export const BUILTIN_TEMPLATES: { id: string; name: string; description: string; prompt: string; tags: string[] }[] = [
-  { id: "gaming", name: "Gaming Community", description: "Game sections, LFG, voice squads, levels, giveaways and support.", prompt: "A friendly gaming community with LFG, voice channels, leveling, giveaways, events and support tickets", tags: ["gaming"] },
-  { id: "minecraft", name: "Minecraft Server", description: "Professional Minecraft community with server info, builds, staff applications and tickets.", prompt: "A professional gaming community for Minecraft with staff applications, support tickets, announcements, game-specific channels, verification and a friendly community", tags: ["gaming", "minecraft"] },
-  { id: "esports", name: "Esports Team", description: "Roster-only team area, scrims, fan community and tournaments.", prompt: "An esports team server with scrims, tournaments, events, giveaways and partnerships", tags: ["esports"] },
-  { id: "community", name: "Social Community", description: "Hangout server with self-roles, events, polls and levels.", prompt: "A friendly community server with self roles, events, polls, leveling, economy, giveaways and voice", tags: ["community"] },
-  { id: "creator", name: "Creator / Streamer", description: "Live alerts, VIP lounge, fan art, giveaways and subscriber roles.", prompt: "A streamer community with live alerts, fan art media, giveaways, leveling, verification and self roles", tags: ["creator"] },
-  { id: "business", name: "Business & Support", description: "Professional customer community with ticketing, feedback forums and product updates.", prompt: "A professional business support community with tickets, product updates, feedback suggestions, faq and verification", tags: ["business"] },
-  { id: "education", name: "Study Group", description: "Homework forum, subject channels, study rooms and resources.", prompt: "A study server for students with homework help, resources, study voice rooms, leveling and polls", tags: ["education"] },
-  { id: "developer", name: "Developer Community", description: "Help forum, showcases, releases and an AI coding assistant.", prompt: "A developer community for an open-source project with help forum, showcase, releases, suggestions, tickets and an AI assistant", tags: ["developer"] },
-  { id: "roleplay", name: "Roleplay Realm", description: "Lore, character forum, in-character and out-of-character channels.", prompt: "A roleplay server with lore, characters, events, verification and leveling", tags: ["roleplay"] },
+  { id: "shop", name: "Online Shop", description: "Products, how-to-buy, vouches, restocks and purchase / payment / refund tickets.", prompt: "an online shop selling digital products", tags: ["shop"] },
+  { id: "minecraft", name: "Minecraft Network", description: "Server info, store, changelog, builds, bug reports, store/report/appeal tickets and staff, builder and media applications.", prompt: "a minecraft server network", tags: ["gaming", "minecraft"] },
+  { id: "fivem", name: "FiveM Roleplay City", description: "City rules, departments, whitelist and job applications, reports with clips, donations and refunds.", prompt: "a fivem roleplay city", tags: ["roleplay", "fivem"] },
+  { id: "saas", name: "Software / SaaS", description: "Changelog, roadmap, help forum, beta area and technical, billing, account and sales tickets.", prompt: "a saas product community", tags: ["business"] },
+  { id: "gaming", name: "Gaming Community", description: "Clips, LFG, squads voice, game nights and support.", prompt: "a gaming community", tags: ["gaming"] },
+  { id: "esports", name: "Esports Organisation", description: "Fan zone, private team area, match schedule and tryout / sponsorship tickets.", prompt: "an esports organisation", tags: ["esports"] },
+  { id: "creator", name: "Creator / Streamer", description: "Live alerts, clips, fan art, supporter lounge and collab tickets.", prompt: "a twitch streamer community", tags: ["creator"] },
+  { id: "art", name: "Artist & Commissions", description: "Portfolio, prices, commission queue and commission tickets.", prompt: "an artist commissions server", tags: ["art"] },
+  { id: "agency", name: "Agency / Services", description: "Services, pricing, portfolio, testimonials and quote tickets.", prompt: "a freelance agency selling services", tags: ["business"] },
+  { id: "community", name: "Hangout Community", description: "Chat, introductions, media, events, suggestions and voice.", prompt: "a friendly community hangout", tags: ["community"] },
+  { id: "education", name: "Study Group", description: "Homework forum, notes, study rooms and tutoring tickets.", prompt: "a study server for students", tags: ["education"] },
+  { id: "developer", name: "Developer / Open Source", description: "Help forum, releases, contributing and security reports.", prompt: "an open-source developer community", tags: ["developer"] },
+  { id: "roleplay", name: "Roleplay Realm", description: "Lore, character sheets with approval, story and OOC channels.", prompt: "a fantasy roleplay server", tags: ["roleplay"] },
+  { id: "crypto", name: "Crypto / Web3 Project", description: "Official links, scam warnings, roadmap, holder area and support.", prompt: "a crypto web3 project", tags: ["crypto"] },
+  { id: "music", name: "Music / Artist", description: "Releases, share-your-music, feedback, demo and booking tickets.", prompt: "a music artist community", tags: ["music"] },
 ];
 
 export function builtinTemplate(id: string): Blueprint | null {
   const t = BUILTIN_TEMPLATES.find((x) => x.id === id);
-  return t ? composeBlueprint(inferIntent(t.prompt)) : null;
+  return t ? designFromRequest(t.prompt).blueprint : null;
 }
 
 /** Offline designer: natural language → full blueprint. */

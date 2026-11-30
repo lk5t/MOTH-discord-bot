@@ -4,6 +4,9 @@ import { composeBlueprint, inferIntent, type DesignIntent, type Feature, type Se
 import { blueprintSchema, type Blueprint, type BlueprintInput } from "./blueprint.js";
 import type { GuildSnapshot } from "./snapshot.js";
 import { normaliseName } from "../util.js";
+import { ARCHETYPES } from "./archetypes.js";
+import { designServer, extractRequirements, mergeRequirements, type DesignResult, type Requirements } from "./designer.js";
+
 
 /**
  * "Design briefs" let small local AI models drive the Architect.
@@ -166,4 +169,53 @@ export function compactOutline(s: GuildSnapshot): string {
   lines.push(`Roles: ${s.roles.filter((r) => !r.everyone && !r.managed).sort((a, b) => b.position - a.position).map((r) => r.name).slice(0, 25).join(", ")}`);
   if (s.bots?.length) lines.push(`Bots: ${s.bots.map((b) => b.name).join(", ")}`);
   return lines.join("\n");
+}
+
+// ───────── Architect v2: the AI only reads the request; the designer builds ─────────
+
+const reqSchema = z.object({
+  archetype: z.string().optional(),
+  server_name: z.string().max(60).optional(),
+  channels: z.array(z.union([z.string().max(60).transform((name) => ({ name, type: "text" as const, section: undefined as string | undefined })), z.object({ name: z.string().min(1).max(60), type: channelType, section: z.string().max(60).optional() })])).max(30).default([]),
+  sections: z.array(z.union([z.string().max(60).transform((name) => ({ name, channels: [] as string[] })), z.object({ name: z.string().min(1).max(60), channels: z.array(z.string().max(60)).max(15).default([]) })])).max(10).default([]),
+  roles: z.array(z.string().max(40)).max(20).default([]),
+  tickets: z.array(z.string().max(60)).max(20).default([]),
+  exclude: z.array(z.string().max(30)).max(15).default([]),
+  emoji: z.boolean().optional(),
+});
+
+const REQ_PROMPT = `You read a request for a Discord server and list ONLY what the person literally asked for. Never invent extras — MOTH adds the standard layout itself.
+Reply with ONLY JSON:
+{"archetype": one of ${ARCHETYPES.map((a) => a.key).join("|")} (the kind of server),
+ "server_name": "only if they named it",
+ "channels": [{"name": "channel-name", "type": "text|voice|forum|announcement", "section": "section it belongs in, if said"}],
+ "sections": [{"name": "Section", "channels": ["channel names in it"]}],
+ "roles": ["Role names they asked for"],
+ "tickets": ["ticket types they asked for, e.g. Purchase support, Refunds"],
+ "exclude": [any of: voice, memes, leveling, economy, verification, tickets, giveaways, emoji, suggestions, media, faq, events, applications],
+ "emoji": true/false only if they said}`;
+
+const EXCLUDE_KEYS = new Set(["voice", "memes", "leveling", "economy", "verification", "tickets", "giveaways", "emoji", "suggestions", "media", "faq", "events", "applications", "staff", "roles", "nsfw"]);
+
+/** Request → design. With AI: the model's reading is merged into the literal one (it can add, never drop). */
+export async function designWithAI(ai: AIClient | null, request: string, opts: { serverName?: string; existingNames?: string[] } = {}, signal?: AbortSignal): Promise<DesignResult & { usage?: CompletionResult }> {
+  let req: Requirements = extractRequirements(request);
+  if (opts.existingNames?.length && !ARCHETYPES.some((a) => a.key === req.archetype && a.match.some((re) => re.test(request)))) {
+    req.archetype = (await import("./archetypes.js")).detectArchetype(`${request} ${opts.existingNames.join(" ")}`).key;
+  }
+  let usage: CompletionResult | undefined;
+  if (ai) {
+    try {
+      const { data, usage: u } = await ai.completeJson([{ role: "system", content: REQ_PROMPT }, { role: "user", content: `${opts.existingNames?.length ? `Existing server channels: ${opts.existingNames.slice(0, 50).join(", ")}\n\n` : ""}Request: ${request}` }], reqSchema, { maxTokens: 450, temperature: 0, signal, attempts: 1 });
+      usage = u;
+      req = mergeRequirements(req, {
+        archetype: data.archetype?.toLowerCase(), name: data.server_name?.trim() || undefined,
+        channels: data.channels.map((c) => ({ name: textName(c.name), type: c.type === "voice" ? "voice" : c.type, section: c.section })),
+        sections: data.sections.map((s) => ({ name: splitWords(s.name), channels: s.channels })),
+        roles: data.roles.map((r) => splitWords(r)), tickets: data.tickets,
+        exclude: data.exclude.map((e) => e.toLowerCase().trim()).filter((e) => EXCLUDE_KEYS.has(e)), emoji: data.emoji,
+      });
+    } catch { /* the literal reading is always enough to design */ }
+  }
+  return { ...designServer(req, opts), usage };
 }

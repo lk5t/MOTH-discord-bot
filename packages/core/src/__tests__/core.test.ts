@@ -385,3 +385,31 @@ test("zero-config start fits the server", async () => {
   const support = recommendSetup({ name: "Acme Support", channelNames: ["help-desk"], memberCount: 20, voiceChannels: 0 });
   assert.ok(!support.packs.includes("community") && !support.packs.includes("voice"));
 });
+
+test("architect v2 picks the right kind of server and honours every request", async () => {
+  const { designFromRequest } = await import("../architect/designer.js");
+  const shop = designFromRequest("a shop server called Nova Market that sells game accounts, with refunds and a vouches channel. no voice channels");
+  assert.equal(shop.archetype.key, "shop");
+  assert.equal(shop.blueprint.name, "Nova Market");
+  const labels = (shop.blueprint.features.tickets ?? []).flatMap((p) => p.categories.map((c) => c.label));
+  assert.ok(labels.includes("Purchase") && labels.some((l) => /refund/i.test(l)) && labels.includes("Payment problem"));
+  assert.ok(!shop.blueprint.categories.some((c) => c.channels.some((x) => x.type === "voice")), "no voice");
+  assert.ok(shop.checks.every((c) => c.ok), JSON.stringify(shop.checks));
+
+  const mc = designFromRequest("minecraft smp with staff applications, a builders role and a #server-ip channel");
+  assert.equal(mc.archetype.key, "minecraft");
+  assert.equal((mc.blueprint.features.tickets ?? []).length, 2, "support + applications panels");
+  assert.ok(mc.checks.every((c) => c.ok), JSON.stringify(mc.checks));
+  assert.equal(mc.blueprint.roles.filter((r) => /builder/i.test(r.name)).length, 1, "no duplicate builder role");
+
+  const plain = designFromRequest("a chill hangout, no emojis, with a gaming section with clips and lfg");
+  assert.ok(plain.checks.every((c) => c.ok), JSON.stringify(plain.checks));
+  assert.ok(!plain.blueprint.categories.some((c) => /\p{Extended_Pictographic}/u.test(c.name)));
+  assert.ok(!plain.requirements.sections.some((s) => /with/i.test(s.name)), "no glued section names");
+
+  const saas = designFromRequest("saas product community for our api with billing tickets and a beta testers role");
+  assert.equal(saas.archetype.key, "saas");
+  assert.deepEqual(saas.requirements.tickets, ["billing"]);
+  assert.equal(designFromRequest("fivem rp city").archetype.key, "fivem");
+  assert.equal(designFromRequest("minecraft server with a store").archetype.key, "minecraft");
+});

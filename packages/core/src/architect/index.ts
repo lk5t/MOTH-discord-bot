@@ -8,3 +8,5 @@ export * from "./prompts.js";
 export * from "./export.js";
 export * from "./brief.js";
 export * from "./organise.js";
+export * from "./archetypes.js";
+export * from "./designer.js";
