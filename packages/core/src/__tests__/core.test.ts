@@ -434,3 +434,26 @@ test("knowledge: picks relevant answers, spots questions, parses learned entries
   assert.equal(parseLearned('{"skip": true}'), null);
   assert.equal(parseLearned("no json"), null);
 });
+
+test("member pull: filters, ordering and safe role mapping", async () => {
+  const { selectForPull, mapRoles, pullOptionsSchema } = await import("../pull.js");
+  const d = (s: string) => new Date(s);
+  const rows = [
+    { userId: "100000000000000001", username: "a", roleNames: ["Member", "VIP"], createdAt: d("2026-01-01"), revoked: false },
+    { userId: "100000000000000002", username: "b", roleNames: ["Member"], createdAt: d("2026-03-01"), revoked: false },
+    { userId: "100000000000000003", username: "c", roleNames: ["Member"], createdAt: d("2026-02-01"), revoked: true },
+    { userId: "100000000000000004", username: "d", roleNames: ["Moderator"], createdAt: d("2026-04-01"), revoked: false },
+  ];
+  const all = selectForPull(rows, pullOptionsSchema.parse({}), new Set(["100000000000000004"]));
+  assert.deepEqual(all.pull.map((r) => r.username), ["a", "b"]);
+  assert.equal(all.revoked, 1); assert.equal(all.already, 1);
+  assert.deepEqual(selectForPull(rows, pullOptionsSchema.parse({ hadRoles: ["vip"] })).pull.map((r) => r.username), ["a"]);
+  assert.deepEqual(selectForPull(rows, pullOptionsSchema.parse({ order: "newest", limit: 2 })).pull.map((r) => r.username), ["d", "b"]);
+  assert.deepEqual(selectForPull(rows, pullOptionsSchema.parse({ since: "2026-02-15T00:00:00Z" })).pull.map((r) => r.username), ["b", "d"]);
+  const target = [
+    { id: "1", name: "member", managed: false, editable: true, dangerous: false },
+    { id: "2", name: "VIP", managed: false, editable: false, dangerous: false },
+    { id: "3", name: "Moderator", managed: false, editable: true, dangerous: true },
+  ];
+  assert.deepEqual(mapRoles(["Member", "VIP", "Moderator", "Gone"], target), ["1"]);
+});

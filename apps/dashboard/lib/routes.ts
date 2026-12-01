@@ -8,7 +8,7 @@ import {
   economyAccounts, modCases, publishEvent, renderMessage, roleMenus, securityEvents, ticketPanels, tickets, ticketTranscripts, updateGuildConfig,
   userAchievements, logChange, blueprintSchema, messageTemplateSchema, embedSchema, type GuildConfigSection,
   buildRecipe, suggestions, memberInvites, starboardPosts, tempVoiceChannels, memberBackups, guilds,
-  feeds, scheduledPosts, applicationForms, applications, knowledge,
+  feeds, scheduledPosts, applicationForms, applications, knowledge, memberPulls, pullOptionsSchema,
 } from "@moth/core";
 import { ApiError, body, json, requireLevel, type GuildCtx } from "./api";
 import { bot } from "./bot";
@@ -279,46 +279,100 @@ r("GET", "tools/summary", async (ctx) => {
   return json({ suggestions: sugs, suggestionStats: sugStats, inviters, inviteStats: invStats, starboard: stars, activeVoiceRooms: voice.n, stats });
 });
 
-// ───────── Member backup (Verify with Discord → pull members back) ─────────
+// ───────── Member backup & pull (Verify with Discord / Back me up → pull members into any server) ─────────
+const snow = z.string().regex(/^\d{15,22}$/);
 const backupCounts = (guildIds: string[]) => guildIds.length
-  ? db().select({ guildId: memberBackups.guildId, total: sql<number>`count(*)::int`, active: sql<number>`count(*) filter (where not ${memberBackups.revoked})::int`, last: sql<string | null>`max(${memberBackups.createdAt})` })
+  ? db().select({ guildId: memberBackups.guildId, total: sql<number>`count(*)::int`, active: sql<number>`count(*) filter (where not ${memberBackups.revoked})::int`, last: sql<string | null>`max(${memberBackups.createdAt})`, week: sql<number>`count(*) filter (where ${memberBackups.createdAt} > now() - interval '7 days')::int` })
     .from(memberBackups).where(sql`${memberBackups.guildId} in (${sql.join(guildIds.map((g) => sql`${g}`), sql`, `)})`).groupBy(memberBackups.guildId)
   : Promise.resolve([]);
-r("GET", "member-backup", async (ctx) => {
-  requireLevel(ctx, "admin");
-  // Sources: servers this user owns (including deleted/lost ones) — that's what makes a restore possible after a nuke.
-  const owned = isPlatformOwner(ctx.userId)
-    ? await db().select({ id: guilds.id, name: guilds.name, active: guilds.active }).from(guilds)
-    : await db().select({ id: guilds.id, name: guilds.name, active: guilds.active }).from(guilds).where(eq(guilds.ownerId, ctx.userId));
-  const ids = [...new Set([ctx.guildId, ...owned.map((g) => g.id)])];
-  const counts = await backupCounts(ids);
-  const live = await bot<{ status: unknown }>(`/guilds/${ctx.guildId}/member-pull`).catch(() => ({ status: null }));
-  const here = counts.find((c) => c.guildId === ctx.guildId);
-  return json({
-    here: { total: here?.total ?? 0, active: here?.active ?? 0 },
-    canPull: ctx.level === "owner" || owned.length > 0,
-    sources: owned.map((g) => { const c = counts.find((x) => x.guildId === g.id); return { id: g.id, name: g.name, active: g.active, total: c?.total ?? 0, restorable: c?.active ?? 0, last: c?.last ?? null }; }).filter((g) => g.total > 0),
-    status: live.status,
-  });
-});
-r("POST", "member-backup/pull", async (ctx) => {
-  requireLevel(ctx, "admin");
-  const b = await body(ctx.req, z.object({ sourceGuildId: z.string().regex(/^\d{15,22}$/) }));
-  if (!(await canRestoreFrom(ctx, b.sourceGuildId))) throw new ApiError(403, "Only the owner of the backed-up server can restore its members");
-  const out = await bot(`/guilds/${ctx.guildId}/member-pull`, { body: { sourceGuildId: b.sourceGuildId } });
-  await audit(ctx, "member-backup.pull", b.sourceGuildId);
-  return json(out);
-});
+/** Servers whose backups this user may use: ones they own (even deleted), or all for a platform owner. */
+async function ownedSources(ctx: GuildCtx) {
+  return isPlatformOwner(ctx.userId)
+    ? db().select({ id: guilds.id, name: guilds.name, active: guilds.active }).from(guilds)
+    : db().select({ id: guilds.id, name: guilds.name, active: guilds.active }).from(guilds).where(eq(guilds.ownerId, ctx.userId));
+}
 /** Who may restore a server's backed-up members: its owner (or a platform owner). */
 async function canRestoreFrom(ctx: GuildCtx, sourceGuildId: string) {
   const [src] = await db().select().from(guilds).where(eq(guilds.id, sourceGuildId));
   return isPlatformOwner(ctx.userId) || src?.ownerId === ctx.userId || (sourceGuildId === ctx.guildId && ctx.level === "owner");
 }
+async function requireSource(ctx: GuildCtx, sourceGuildId: string) {
+  if (!(await canRestoreFrom(ctx, sourceGuildId))) throw new ApiError(403, "Only the owner of the backed-up server can use its member backup.");
+}
+/** The server members are pulled into: MOTH must be there and you need Manage Server. */
+async function requireTarget(ctx: GuildCtx, targetGuildId: string) {
+  if (targetGuildId === ctx.guildId) return;
+  const [target] = await db().select().from(guilds).where(eq(guilds.id, targetGuildId));
+  if (!target?.active) throw new ApiError(409, "Add MOTH to that server first.");
+  invalidateAccess(targetGuildId);
+  if (!atLeast(await guildAccess(ctx.session, targetGuildId), "admin")) throw new ApiError(403, "You need Manage Server in the server you're pulling members into.");
+}
+r("GET", "member-backup", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const owned = await ownedSources(ctx);
+  const ids = [...new Set([ctx.guildId, ...owned.map((g) => g.id)])];
+  const counts = await backupCounts(ids);
+  const [live, cover] = await Promise.all([
+    bot<{ status: unknown }>(`/guilds/${ctx.guildId}/member-pull`).catch(() => ({ status: null })),
+    bot<{ members: number; backedUp: number; left: number; percent: number }>(`/guilds/${ctx.guildId}/member-backup/coverage`, { timeoutMs: 30_000 }).catch(() => null),
+  ]);
+  const here = counts.find((c) => c.guildId === ctx.guildId);
+  const pulls = await db().select().from(memberPulls).where(sql`${memberPulls.targetGuildId} in (${sql.join(ids.map((g) => sql`${g}`), sql`, `)}) or ${memberPulls.sourceGuildId} in (${sql.join(ids.map((g) => sql`${g}`), sql`, `)})`).orderBy(desc(memberPulls.startedAt)).limit(25);
+  const daily = await db().select({ day: sql<string>`to_char(date_trunc('day', ${memberBackups.createdAt}), 'YYYY-MM-DD')`, n: sql<number>`count(*)::int` }).from(memberBackups)
+    .where(and(eq(memberBackups.guildId, ctx.guildId), sql`${memberBackups.createdAt} > now() - interval '30 days'`)).groupBy(sql`1`).orderBy(sql`1`);
+  return json({
+    here: { total: here?.total ?? 0, active: here?.active ?? 0, week: here?.week ?? 0 },
+    coverage: cover, daily,
+    canPull: ctx.level === "owner" || owned.length > 0,
+    sources: owned.map((g) => { const c = counts.find((x) => x.guildId === g.id); return { id: g.id, name: g.name, active: g.active, total: c?.total ?? 0, restorable: c?.active ?? 0, last: c?.last ?? null }; }).filter((g) => g.total > 0),
+    status: live.status,
+    pulls: pulls.map((p) => ({ ...p, options: undefined })),
+  });
+});
+r("GET", "member-backup/members", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const source = ctx.query.get("source") || ctx.guildId;
+  await requireSource(ctx, source);
+  const q = (ctx.query.get("q") ?? "").trim().slice(0, 64);
+  const status = ctx.query.get("status") ?? "all";
+  const page = Math.max(0, Number(ctx.query.get("page") ?? 0) || 0);
+  const where = and(eq(memberBackups.guildId, source),
+    q ? sql`(${memberBackups.username} ilike ${"%" + q.replace(/[%_]/g, "") + "%"} or ${memberBackups.userId} = ${q} or ${memberBackups.nickname} ilike ${"%" + q.replace(/[%_]/g, "") + "%"})` : undefined,
+    status === "active" ? eq(memberBackups.revoked, false) : status === "revoked" ? eq(memberBackups.revoked, true) : undefined);
+  const [{ n }] = await db().select({ n: sql<number>`count(*)::int` }).from(memberBackups).where(where);
+  const rows = await db().select({ userId: memberBackups.userId, username: memberBackups.username, nickname: memberBackups.nickname, avatar: memberBackups.avatar, roleNames: memberBackups.roleNames, revoked: memberBackups.revoked, createdAt: memberBackups.createdAt, lastPulledAt: memberBackups.lastPulledAt, checkedAt: memberBackups.checkedAt })
+    .from(memberBackups).where(where).orderBy(desc(memberBackups.createdAt)).limit(50).offset(page * 50);
+  return json({ total: n, page, rows });
+});
+r("DELETE", "member-backup/members/:userId", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const source = ctx.query.get("source") || ctx.guildId;
+  await requireSource(ctx, source);
+  await db().delete(memberBackups).where(and(eq(memberBackups.guildId, source), eq(memberBackups.userId, ctx.p.userId)));
+  await audit(ctx, "member-backup.remove", ctx.p.userId);
+  return json({ ok: true });
+});
+r("GET", "member-backup/export", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const source = ctx.query.get("source") || ctx.guildId;
+  await requireSource(ctx, source);
+  const rows = await db().select({ userId: memberBackups.userId, username: memberBackups.username, nickname: memberBackups.nickname, roleNames: memberBackups.roleNames, revoked: memberBackups.revoked, createdAt: memberBackups.createdAt, lastPulledAt: memberBackups.lastPulledAt }).from(memberBackups).where(eq(memberBackups.guildId, source)).orderBy(asc(memberBackups.createdAt));
+  const esc = (v: unknown) => { const t = v == null ? "" : v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.join("; ") : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const csv = ["user_id,username,nickname,roles,status,backed_up_at,last_pulled_at", ...rows.map((r) => [r.userId, r.username, r.nickname, r.roleNames, r.revoked ? "withdrawn" : "ok", r.createdAt, r.lastPulledAt].map(esc).join(","))].join("\n");
+  await audit(ctx, "member-backup.export", source);
+  return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="member-backup-${source}.csv"` } });
+});
+r("GET", "member-backup/roles", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const source = ctx.query.get("source") || ctx.guildId;
+  await requireSource(ctx, source);
+  return json(await bot(`/member-backup/${source}/roles`).catch(() => []));
+});
+/** Looks up the server an invite link points to, and whether MOTH is in it. */
 function inviteCode(input: string): string | null {
   const m = input.trim().match(/^(?:https?:\/\/)?(?:www\.)?(?:discord(?:app)?\.com\/invite|discord\.gg)\/([\w-]{2,32})\/?(?:\?.*)?$/i) ?? input.trim().match(/^([\w-]{2,32})$/);
   return m?.[1] ?? null;
 }
-/** Looks up the server an invite link points to, and whether MOTH is in it. */
 r("POST", "member-backup/resolve-invite", async (ctx) => {
   requireLevel(ctx, "admin");
   const b = await body(ctx.req, z.object({ invite: z.string().min(2).max(200) }));
@@ -338,24 +392,48 @@ r("POST", "member-backup/resolve-invite", async (ctx) => {
     botPresent, canManage: atLeast(level, "admin"), addBotUrl: inviteUrl(inv.guild.id),
   });
 });
-r("POST", "member-backup/pull-to", async (ctx) => {
+const pullBody = z.object({ targetGuildId: snow.optional(), sourceGuildId: snow, options: pullOptionsSchema.optional() });
+r("POST", "member-backup/preview", async (ctx) => {
   requireLevel(ctx, "admin");
-  const b = await body(ctx.req, z.object({ targetGuildId: z.string().regex(/^\d{15,22}$/), sourceGuildId: z.string().regex(/^\d{15,22}$/) }));
-  if (!(await canRestoreFrom(ctx, b.sourceGuildId))) throw new ApiError(403, "Only the owner of the backed-up server can restore its members");
-  const [target] = await db().select().from(guilds).where(eq(guilds.id, b.targetGuildId));
-  if (!target?.active) throw new ApiError(409, "Add MOTH to that server first.");
-  invalidateAccess(b.targetGuildId);
-  if (!atLeast(await guildAccess(ctx.session, b.targetGuildId), "admin")) throw new ApiError(403, "You need Manage Server in the server you're pulling members into.");
-  const out = await bot(`/guilds/${b.targetGuildId}/member-pull`, { body: { sourceGuildId: b.sourceGuildId } });
-  await audit(ctx, "member-backup.pull", `${b.sourceGuildId} → ${b.targetGuildId}`);
+  const b = await body(ctx.req, pullBody);
+  const target = b.targetGuildId ?? ctx.guildId;
+  await requireSource(ctx, b.sourceGuildId); await requireTarget(ctx, target);
+  return json(await bot(`/guilds/${target}/member-pull/preview`, { body: { sourceGuildId: b.sourceGuildId, options: b.options ?? {} }, timeoutMs: 60_000 }));
+});
+const startPullRoute = async (ctx: GuildCtx) => {
+  requireLevel(ctx, "admin");
+  const b = await body(ctx.req, pullBody);
+  const target = b.targetGuildId ?? ctx.guildId;
+  await requireSource(ctx, b.sourceGuildId); await requireTarget(ctx, target);
+  const out = await bot(`/guilds/${target}/member-pull`, { body: { sourceGuildId: b.sourceGuildId, options: b.options ?? {}, actorId: ctx.userId }, timeoutMs: 60_000 });
+  await audit(ctx, "member-backup.pull", `${b.sourceGuildId} → ${target}`, b.options);
   return json(out);
+};
+r("POST", "member-backup/pull", startPullRoute);
+r("POST", "member-backup/pull-to", startPullRoute);
+r("POST", "member-backup/control", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const b = await body(ctx.req, z.object({ targetGuildId: snow.optional(), action: z.enum(["pause", "resume", "cancel"]) }));
+  const target = b.targetGuildId ?? ctx.guildId;
+  await requireTarget(ctx, target);
+  await audit(ctx, `member-backup.${b.action}`, target);
+  return json(await bot(`/guilds/${target}/member-pull/control`, { body: { action: b.action } }));
 });
 r("GET", "member-backup/pull-status", async (ctx) => {
   requireLevel(ctx, "admin");
-  const target = ctx.query.get("target") ?? "";
+  const target = ctx.query.get("target") ?? ctx.guildId;
   if (!/^\d{15,22}$/.test(target)) throw new ApiError(400, "Missing target");
-  if (!atLeast(await guildAccess(ctx.session, target), "admin")) throw new ApiError(403, "No access to that server");
+  if (target !== ctx.guildId && !atLeast(await guildAccess(ctx.session, target), "admin")) throw new ApiError(403, "No access to that server");
   return json(await bot(`/guilds/${target}/member-pull`));
+});
+r("POST", "member-backup/check", async (ctx) => { requireLevel(ctx, "admin"); return json(await bot(`/guilds/${ctx.guildId}/member-backup/check`, { body: {}, timeoutMs: 90_000 })); });
+r("POST", "member-backup/sync-roles", async (ctx) => { requireLevel(ctx, "admin"); return json(await bot(`/guilds/${ctx.guildId}/member-backup/sync-roles`, { body: {}, timeoutMs: 90_000 })); });
+r("POST", "member-backup/panel", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const b = await body(ctx.req, z.object({ channelId: snow }));
+  const out = await bot(`/guilds/${ctx.guildId}/member-backup/panel`, { body: b });
+  await audit(ctx, "member-backup.panel", b.channelId);
+  return json(out);
 });
 r("DELETE", "member-backup", async (ctx) => {
   requireLevel(ctx, "owner");

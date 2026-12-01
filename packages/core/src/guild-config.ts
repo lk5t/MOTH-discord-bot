@@ -183,6 +183,18 @@ export const guildConfigSchema = z.object({
     aiMaxReplies: z.number().int().min(1).max(30).default(6),
   }).prefault({}),
 
+  /** Member backup ("join servers for you") and pulling members into a server. */
+  memberBackup: z.object({
+    /** Let members back themselves up from a panel even when verification isn't "Verify with Discord". */
+    selfBackup: z.boolean().default(true),
+    /** Keep each member's roles and nickname in the backup up to date. */
+    trackRoles: z.boolean().default(true),
+    /** Refresh tokens daily so backups stay usable and withdrawn ones are spotted early. */
+    keepFresh: z.boolean().default(true),
+    /** DM sent to members after they're pulled in. {user} {server} {from} */
+    pullMessage: z.string().max(1500).default("👋 Hey {user}! **{from}** moved to a new home — you've been added to **{server}** so you don't miss a thing."),
+  }).prefault({}),
+
   /** Things Discord doesn't do on its own. */
   smart: z.object({
     /** Call out pings that were deleted straight away. */

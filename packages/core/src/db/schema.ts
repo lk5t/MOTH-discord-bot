@@ -507,9 +507,36 @@ export const memberBackups = pgTable("member_backups", {
   /** Set when Discord rejects the refresh token (the member revoked access). */
   revoked: boolean("revoked").notNull().default(false),
   lastPulledAt: timestamp("last_pulled_at", { withTimezone: true }),
+  /** Role names and nickname in the backed-up server, kept current — restored by name in a new server. */
+  roleNames: jsonb("role_names").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  nickname: text("nickname"),
+  avatar: text("avatar"),
+  /** Last time the token was refreshed/checked. */
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [primaryKey({ columns: [t.guildId, t.userId] })]);
+
+/** Every member pull: from which server's backup, into which server, with what options and how it went. */
+export const memberPulls = pgTable("member_pulls", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sourceGuildId: text("source_guild_id").notNull(),
+  sourceName: text("source_name"),
+  targetGuildId: text("target_guild_id").notNull(),
+  targetName: text("target_name"),
+  actorId: text("actor_id"),
+  options: jsonb("options").notNull().default(sql`'{}'::jsonb`),
+  status: text("status").$type<"running" | "paused" | "done" | "cancelled" | "failed">().notNull().default("running"),
+  total: integer("total").notNull().default(0),
+  added: integer("added").notNull().default(0),
+  already: integer("already").notNull().default(0),
+  failed: integer("failed").notNull().default(0),
+  revoked: integer("revoked").notNull().default(0),
+  rolesRestored: integer("roles_restored").notNull().default(0),
+  error: text("error"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (t) => [index("member_pulls_target").on(t.targetGuildId, t.startedAt), index("member_pulls_source").on(t.sourceGuildId)]);
 
 // ───────── Bot tab: updates, scheduled posts, applications, modmail ─────────
 

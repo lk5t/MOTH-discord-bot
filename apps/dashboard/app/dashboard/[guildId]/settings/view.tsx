@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { ACHIEVEMENTS } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
@@ -13,7 +14,7 @@ export function SettingsView() {
     <>
       <PageHead title="Server Settings" description="Colour, log channels, backups and who can use the dashboard." />
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "general", label: "General" }, { value: "backups", label: "Backups" }, { value: "access", label: "Access & history" }]} />
-      {tab === "general" && <General />}{tab === "community" && <Community />}{tab === "backups" && <><Backups /><div className="mt"><MemberBackup /></div></>}{tab === "access" && <><Access /><div className="mt"><History /></div></>}
+      {tab === "general" && <General />}{tab === "community" && <Community />}{tab === "backups" && <><Backups /><div className="mt"><MemberPullLink /></div></>}{tab === "access" && <><Access /><div className="mt"><History /></div></>}
     </>
   );
 }
@@ -154,99 +155,9 @@ function History() {
   </Card>;
 }
 
-type PullStatus = { running: boolean; sourceGuildId: string; total: number; added: number; already: number; failed: number; revoked: number; startedAt: string; finishedAt?: string; error?: string };
-type MB = { here: { total: number; active: number }; canPull: boolean; sources: { id: string; name: string; active: boolean; total: number; restorable: number; last: string | null }[]; status: PullStatus | null };
-export function MemberBackup() {
-  const { guildId, level } = useGuild();
-  const toast = useToast(); const confirm = useConfirm();
-  const cfg = useGuildConfig();
-  const q = useApi<MB>(`/api/guilds/${guildId}/member-backup`, { refreshMs: 5_000 });
-  const [busy, setBusy] = useState(false);
-  const oauth = cfg.config?.verification.enabled && cfg.config.verification.mode === "oauth";
-  async function pull(src: MB["sources"][number]) {
-    if (!(await confirm({ title: `Restore members from ${src.name}?`, confirm: "Start restore", body: <>MOTH will add up to <b>{src.restorable}</b> backed-up members to <b>this</b> server{src.id === guildId ? " (members who are already here are skipped)" : ""}. They get the verified role here automatically. This can take a while — about 4 members per second.</> }))) return;
-    setBusy(true);
-    try { await api(`/api/guilds/${guildId}/member-backup/pull`, { body: { sourceGuildId: src.id } }); toast("Restore started"); void q.reload(); }
-    catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
-  }
-  const st = q.data?.status;
-  return <><PullByInvite sources={q.data?.sources ?? []} canPull={!!q.data?.canPull} />
-  <div className="grid g2">
-    <Card accent title="Member backup" subtitle="When members verify with Discord sign-in they allow MOTH to “join servers for you”. If this server is ever nuked, deleted or you move, you can pull them into the new server in one click.">
-      {!q.data ? <Skeleton h={120} /> : <div className="stack">
-        <div className="row between"><span className="muted">Members backed up here</span><b style={{ fontSize: 22 }}>{q.data.here.active.toLocaleString()}</b></div>
-        {q.data.here.total > q.data.here.active && <div className="small faint">{q.data.here.total - q.data.here.active} member(s) removed MOTH's access and can't be restored.</div>}
-        {!oauth ? <div className="small" style={{ color: "#f59e0b" }}>Backups only happen when verification mode is <b>Verify with Discord</b>. Turn it on under Security → Verification (or Quick Setup → Verification gate), then re-post the verification panel.</div>
-          : <div className="small" style={{ color: "var(--ok)" }}>✓ Verify with Discord is on — every new verification is backed up.</div>}
-        <div className="small faint">Members can withdraw at any time in Discord → User Settings → Authorized Apps. Keep your MOTH server online and your <code>.env</code> backed up — the backup lives in MOTH&apos;s database.</div>
-        {level === "owner" && q.data.here.total > 0 && <div><Button size="sm" variant="ghost" icon={<I.trash />} onClick={async () => { if (await confirm({ title: "Delete all member backups for this server?", danger: true, confirm: "Delete", body: "You won't be able to restore these members later." })) { await api(`/api/guilds/${guildId}/member-backup`, { method: "DELETE" }); void q.reload(); } }}>Delete backups</Button></div>}
-      </div>}
-    </Card>
-    <Card title="Restore members into this server" subtitle="Pick the server whose members you want to bring here. Servers you own are listed — even ones that were deleted.">
-      {!q.data ? <Skeleton h={120} /> : <>
-        {st && <div className="card flat mb"><div className="row between"><b>{st.running ? "Restoring…" : st.error ? "Restore stopped" : "Last restore"}</b><span className="small faint">{timeAgo(st.finishedAt ?? st.startedAt)}</span></div>
-          <div className="row wrap mt"><Chip tone="ok">{st.added} added</Chip><Chip>{st.already} already here</Chip>{!!st.revoked && <Chip tone="warn">{st.revoked} revoked</Chip>}{!!st.failed && <Chip tone="crim">{st.failed} failed</Chip>}<span className="small faint">of {st.total}</span></div>
-          {st.error && <div className="small mt" style={{ color: "#ff6b85" }}>{st.error}</div>}</div>}
-        {!q.data.canPull ? <Empty title="Only the server owner can restore members" /> : !q.data.sources.filter((x) => x.total > 0).length ? <Empty title="No backed-up members yet">Members appear here after they verify with Discord sign-in.</Empty>
-          : q.data.sources.filter((x) => x.total > 0).map((src) => <div key={src.id} className="list-item">
-            <div className="grow"><div><b>{src.name}</b> {src.id === guildId ? <Chip tone="info">this server</Chip> : !src.active ? <Chip tone="crim">gone</Chip> : null}</div><div className="small faint">{src.restorable.toLocaleString()} restorable members</div></div>
-            <Button size="sm" variant="primary" loading={busy} disabled={!!st?.running} onClick={() => pull(src)}>Restore here</Button>
-          </div>)}
-      </>}
-    </Card>
-  </div></>;
-}
-
-type Resolved = { guild: { id: string; name: string; iconUrl: string | null; memberCount: number | null }; botPresent: boolean; canManage: boolean; addBotUrl: string };
-function PullByInvite({ sources, canPull }: { sources: MB["sources"]; canPull: boolean }) {
+function MemberPullLink() {
   const { guildId } = useGuild();
-  const toast = useToast(); const confirm = useConfirm();
-  const [invite, setInvite] = useState("");
-  const [found, setFound] = useState<Resolved | null>(null);
-  const [source, setSource] = useState<string>("");
-  const [busy, setBusy] = useState<"look" | "pull" | null>(null);
-  const restorable = sources.filter((x) => x.restorable > 0);
-  const src = restorable.find((x) => x.id === source) ?? restorable[0];
-  const status = useApi<{ status: PullStatus | null }>(found?.botPresent && found.canManage ? `/api/guilds/${guildId}/member-backup/pull-status?target=${found.guild.id}` : null, { refreshMs: 3_000 });
-  async function lookUp() {
-    setBusy("look");
-    try { setFound(await api<Resolved>(`/api/guilds/${guildId}/member-backup/resolve-invite`, { body: { invite } })); }
-    catch (e) { setFound(null); toast((e as Error).message, true); } finally { setBusy(null); }
-  }
-  async function pull() {
-    if (!found || !src) return;
-    if (!(await confirm({ title: `Pull members into ${found.guild.name}?`, confirm: "Pull members", body: <>MOTH adds up to <b>{src.restorable.toLocaleString()}</b> members backed up from <b>{src.name}</b> to <b>{found.guild.name}</b>. Members already there are skipped. It runs in the background at about 4 members per second.</> }))) return;
-    setBusy("pull");
-    try { await api(`/api/guilds/${guildId}/member-backup/pull-to`, { body: { targetGuildId: found.guild.id, sourceGuildId: src.id } }); toast("Pull started"); void status.reload(); }
-    catch (e) { toast((e as Error).message, true); } finally { setBusy(null); }
-  }
-  const st = status.data?.status;
-  const pct = st && st.total ? Math.round(((st.added + st.already + st.failed + st.revoked) / st.total) * 100) : 0;
-  return <Card accent className="mb" title="Pull members into a server" subtitle="Paste an invite link to any server — a brand-new one after a nuke, or this one — and MOTH brings your backed-up members there.">
-    {!canPull ? <Empty title="Only the server owner can pull members" /> : !restorable.length ? <Empty title="No backed-up members yet">Turn on Verify with Discord (Security → Verification) — members are backed up as they verify.</Empty> : <div className="stack">
-      <div className="row wrap"><div className="grow" style={{ minWidth: 240 }}><Input placeholder="https://discord.gg/your-invite" value={invite} onChange={(e) => { setInvite(e.target.value); setFound(null); }} onKeyDown={(e) => e.key === "Enter" && invite.trim() && lookUp()} /></div>
-        <Button onClick={lookUp} loading={busy === "look"} disabled={!invite.trim()}>Find server</Button></div>
-      {found && <div className="card flat">
-        <div className="row">
-          {found.guild.iconUrl ? <img src={found.guild.iconUrl} alt="" width={40} height={40} style={{ borderRadius: 10 }} /> : <div className="brand-mark" style={{ width: 40, height: 40 }} />}
-          <div className="grow"><b>{found.guild.name}</b><div className="small faint">{found.guild.memberCount != null ? `${found.guild.memberCount.toLocaleString()} members` : ""}</div></div>
-          {found.botPresent ? <Chip tone="ok">MOTH is here</Chip> : <Chip tone="warn">MOTH not added yet</Chip>}
-        </div>
-        {!found.botPresent ? <div className="row mt wrap"><span className="small muted grow">Step 1: add MOTH to {found.guild.name} (it needs to be in the server to pull members in).</span>
-          <a className="btn primary sm" href={found.addBotUrl} target="_blank" rel="noreferrer">Add MOTH to {found.guild.name}</a><Button size="sm" onClick={lookUp} loading={busy === "look"}>I've added it — check again</Button></div>
-        : !found.canManage ? <div className="small mt" style={{ color: "#f59e0b" }}>You need Manage Server in {found.guild.name} to pull members into it.</div>
-        : <div className="stack mt">
-          <div className="row wrap"><span className="small muted">Pull members backed up from</span>
-            <select className="select" style={{ width: "auto" }} value={src?.id ?? ""} onChange={(e) => setSource(e.target.value)}>{restorable.map((x) => <option key={x.id} value={x.id}>{x.name}{!x.active ? " (gone)" : ""} — {x.restorable.toLocaleString()} members</option>)}</select>
-            <Button variant="primary" onClick={pull} loading={busy === "pull"} disabled={!!st?.running}>Pull members</Button></div>
-          {st && <div>
-            <div className="row between small"><b>{st.running ? "Pulling members…" : st.error ? "Stopped" : "Finished"}</b><span className="faint">{st.running ? `${pct}%` : timeAgo(st.finishedAt ?? st.startedAt)}</span></div>
-            <div className="mt"><Progress value={st.running ? pct : 100} /></div>
-            <div className="row wrap mt"><Chip tone="ok">{st.added} added</Chip><Chip>{st.already} already there</Chip>{!!st.revoked && <Chip tone="warn">{st.revoked} withdrew access</Chip>}{!!st.failed && <Chip tone="crim">{st.failed} failed</Chip>}<span className="small faint">of {st.total}</span></div>
-            {st.error && <div className="small mt" style={{ color: "#ff6b85" }}>{st.error}</div>}
-          </div>}
-        </div>}
-      </div>}
-    </div>}
+  return <Card title="Member backup & pull" subtitle="Backed-up members, pulling them into any server, history and more now live on their own page.">
+    <Link className="btn primary" href={`/dashboard/${guildId}/pull`}><I.download /> Open Member Pull</Link>
   </Card>;
 }

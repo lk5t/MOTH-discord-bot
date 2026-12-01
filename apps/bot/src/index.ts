@@ -18,6 +18,7 @@ import { onReaction } from "./modules/roleMenus.js";
 import { handleAIMessage } from "./modules/ai.js";
 import { trackTicketActivity } from "./modules/tickets.js";
 import { assistOnMessage } from "./modules/ticketAssistant.js";
+import { markInterruptedPulls, trackMember } from "./modules/memberBackup.js";
 import { checkGhostPing, smartAnswer } from "./modules/smart.js";
 import { startScheduler, stopScheduler } from "./modules/scheduler.js";
 import { addCurrency } from "./modules/economy.js";
@@ -39,6 +40,7 @@ process.on("uncaughtException", (err) => { log.fatal({ err }, "uncaught exceptio
 await waitForDatabase();
 await runMigrations();
 log.info("database ready");
+await markInterruptedPulls().catch(() => undefined);
 
 const client = new Client({
   intents: [
@@ -177,6 +179,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
 });
 client.on(Events.GuildMemberUpdate, (oldM, newM) => {
   serverLogs.logMemberUpdate(oldM, newM);
+  if (oldM.partial || oldM.nickname !== newM.nickname || !oldM.roles.cache.equals(newM.roles.cache)) void trackMember(newM);
   if (oldM.displayName !== newM.displayName) { void dehoist(newM); void checkImpersonation(newM).catch(() => undefined); }
   if (oldM.partial) return;
   for (const r of newM.roles.cache.keys()) if (!oldM.roles.cache.has(r)) void fireAutomations(newM.guild, "role_added", { member: newM, roleId: r });

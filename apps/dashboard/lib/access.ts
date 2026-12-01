@@ -75,6 +75,7 @@ export const SECTIONS = [
   { key: "automation", label: "Automation", level: "admin" },
   { key: "commands", label: "Commands", level: "admin" },
   { key: "members", label: "Members", level: "moderator" },
+  { key: "pull", label: "Member Pull", level: "admin" },
   { key: "analytics", label: "Analytics", level: "viewer" },
   { key: "ai", label: "AI Settings", level: "admin" },
   { key: "settings", label: "Server Settings", level: "admin" },
