@@ -1,5 +1,6 @@
 import { Cron } from "croner";
 import { freshenAllBackups } from "./memberBackup.js";
+import { enforceAll } from "./verifyGate.js";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { getDb, getGuildConfig, scheduledJobs, tickets, dashboardSessions } from "@moth/core";
 import { log, runtime } from "../context.js";
@@ -68,6 +69,7 @@ export function startScheduler(): void {
       await getDb().delete(dashboardSessions).where(lte(dashboardSessions.expiresAt, new Date()));
       for (const g of runtime.client?.guilds.cache.values() ?? []) await autoCloseInactive(g);
     })),
+    new Cron("11,26,41,56 * * * *", { protect: true }, safe("verification-gate", async () => runtime.client && enforceAll(runtime.client.guilds.cache.values()))),
     new Cron("47 2 * * *", { protect: true }, safe("member-backups", async () => freshenAllBackups([...(runtime.client?.guilds.cache.keys() ?? [])]))),
     new Cron("17 3 * * *", { protect: true }, safe("daily-backups", async () => {
       for (const g of runtime.client?.guilds.cache.values() ?? []) {

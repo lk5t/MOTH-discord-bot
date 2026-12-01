@@ -68,6 +68,7 @@ export function SecurityView() {
 
 export function Protection({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof useGuildConfig> }) {
   const s = c.security;
+  const confirm = useConfirm();
   const set = (p: Partial<GuildConfig["security"]>) => cfg.update("security", p);
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -99,10 +100,16 @@ export function Protection({ c, cfg }: { c: GuildConfig; cfg: ReturnType<typeof 
             <Field label="Ping these roles on incidents"><RoleMulti value={s.alertRoleIds} onChange={(v) => set({ alertRoleIds: v })} /></Field>
             <Field label="Lockdown channels" hint="Empty = all public channels"><ChannelMulti value={s.lockdownChannelIds} onChange={(v) => set({ lockdownChannelIds: v })} /></Field></div>
         </Card>
-        <Card title="Verification" subtitle="Members must verify to access the server.">
-          <ToggleRow title="Enable verification" checked={c.verification.enabled} onChange={(v) => cfg.update("verification", { enabled: v })} />
+        <Card title="Verification" subtitle="Nobody sees any channel except #verify until they verify.">
+          {c.verification.required
+            ? <div className="row" style={{ gap: 10 }}><Chip tone="ok">✓ Required for everyone</Chip><span className="small muted">MOTH sets it up, locks every new channel straight away and rebuilds #verify or the Verified role if they're deleted. Auto-roles are given after verifying.</span></div>
+            : <div className="row" style={{ gap: 10 }}><Chip tone="crim">Not required</Chip><span className="small muted">Members can reach channels without verifying.</span><Button size="sm" variant="primary" onClick={() => cfg.update("verification", { required: true, enabled: true })}>Require it</Button></div>}
           <div className="grid g2 mt"><Field label="Mode"><Select value={c.verification.mode} onChange={(v) => cfg.update("verification", { mode: v as "button" })} options={[{ value: "button", label: "Button" }, { value: "captcha", label: "Captcha (maths question)" }, { value: "oauth", label: "Verify with Discord (backs members up)" }]} /></Field><Field label="Channel"><ChannelSelect value={c.verification.channelId} onChange={(v) => cfg.update("verification", { channelId: v })} /></Field></div>
           <VerifyRoles c={c} cfg={cfg} />
+          {c.verification.required && <details className="mt"><summary className="small faint" style={{ cursor: "pointer" }}>Advanced</summary>
+            <div className="small muted mt">Turning this off lets new members — and raid bots — into every channel the moment they join, and they won't be backed up.</div>
+            <Button size="sm" variant="ghost" className="mt" onClick={async () => { if (await confirm({ title: "Stop requiring verification?", danger: true, confirm: "Stop requiring it", typeToConfirm: "unlock", body: "Channels stay locked as they are, but MOTH stops enforcing the gate and new channels won't be locked. You'd need to open channels to @everyone yourself." })) cfg.update("verification", { required: false }); }}>Stop requiring verification</Button>
+          </details>}
         </Card>
         <Card title="🎣 Scams & impersonation" subtitle="Phishing links are caught with a daily-updated public list of scam sites plus look-alike detection (dlscord.gift, steamcommunlty…).">
           <ToggleRow title="Scam link radar" checked={s.scam.enabled} onChange={(v) => set({ scam: { ...s.scam, enabled: v } })} />

@@ -74,6 +74,8 @@ export const guildConfigSchema = z.object({
 
   verification: z.object({
     enabled: z.boolean().default(false),
+    /** Every member must verify before seeing any channel. MOTH sets it up and keeps it enforced. */
+    required: z.boolean().default(true),
     /** oauth = "Verify with Discord" sign-in that also backs the member up (join servers for you). */
     mode: z.enum(["button", "captcha", "oauth"]).default("button"),
     channelId: optId,

@@ -19,6 +19,7 @@ import { handleAIMessage } from "./modules/ai.js";
 import { trackTicketActivity } from "./modules/tickets.js";
 import { assistOnMessage } from "./modules/ticketAssistant.js";
 import { markInterruptedPulls, trackMember } from "./modules/memberBackup.js";
+import { enforceAll, scheduleGate } from "./modules/verifyGate.js";
 import { checkGhostPing, smartAnswer } from "./modules/smart.js";
 import { startScheduler, stopScheduler } from "./modules/scheduler.js";
 import { addCurrency } from "./modules/economy.js";
@@ -85,6 +86,8 @@ client.once(Events.ClientReady, async (c) => {
   const ids = [...c.guilds.cache.keys()];
   if (ids.length) await getDb().update(guilds).set({ active: false }).where(sql`${guilds.id} not in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
   await syncAllCommands(c);
+  // Verification is required everywhere — set it up / re-lock anything that slipped.
+  setTimeout(() => void enforceAll(c.guilds.cache.values()), 15_000).unref();
   await startScheduledAutomations(ids);
   analytics.start();
   startScheduler();
@@ -98,7 +101,7 @@ client.once(Events.ClientReady, async (c) => {
   log.info("MOTH is ready");
 });
 
-client.on(Events.GuildCreate, async (g) => { await register(g); void serverLogs.cacheInvites(g); void welcomeNewGuild(g).catch(() => undefined); await syncGuildCommands(g); await startScheduledAutomations([g.id]); log.info({ guild: g.id, name: g.name }, "joined guild"); });
+client.on(Events.GuildCreate, async (g) => { await register(g); void serverLogs.cacheInvites(g); void welcomeNewGuild(g).catch(() => undefined); scheduleGate(g, "MOTH joined the server", 45_000); await syncGuildCommands(g); await startScheduledAutomations([g.id]); log.info({ guild: g.id, name: g.name }, "joined guild"); });
 client.on(Events.GuildDelete, async (g) => { await getDb().update(guilds).set({ active: false, leftAt: new Date() }).where(eq(guilds.id, g.id)); log.info({ guild: g.id }, "left guild"); });
 client.on(Events.GuildUpdate, (_o, g) => void register(g));
 client.on(Events.InteractionCreate, (i) => void handleInteraction(i));
@@ -233,9 +236,18 @@ client.on(Events.GuildBanAdd, (ban) => { serverLogs.logBan(ban, true); void trac
 client.on(Events.GuildBanRemove, (ban) => serverLogs.logBan(ban, false));
 client.on(Events.ChannelCreate, (ch) => {
   serverLogs.logChannel(ch, "created");
-  if ("guild" in ch && ch.guild) scheduleAutopilot(ch.guild, `#${ch.name} was created`);
+  if ("guild" in ch && ch.guild) { scheduleGate(ch.guild, `#${ch.name} was created`); scheduleAutopilot(ch.guild, `#${ch.name} was created`); }
 });
-client.on(Events.ChannelUpdate, (a, b) => serverLogs.logChannelUpdate(a, b));
+client.on(Events.ChannelUpdate, (a, b) => {
+  serverLogs.logChannelUpdate(a, b);
+  // Someone opened a channel up to @everyone — lock it again.
+  if ("guild" in b && b.guild && "permissionOverwrites" in b && "permissionOverwrites" in a) {
+    const was = a.permissionOverwrites.cache.get(b.guild.id), now = b.permissionOverwrites.cache.get(b.guild.id);
+    if (!!was?.deny.has("ViewChannel") !== !!now?.deny.has("ViewChannel") || a.parentId !== b.parentId) scheduleGate(b.guild, `#${b.name} permissions changed`);
+  }
+});
+client.on(Events.ChannelDelete, (ch) => { if ("guild" in ch && ch.guild) scheduleGate(ch.guild, "a channel was deleted", 5000); });
+client.on(Events.GuildRoleDelete, (role) => scheduleGate(role.guild, `role ${role.name} was deleted`, 5000));
 client.on(Events.GuildRoleCreate, (role) => serverLogs.logRole(role, "created"));
 client.on(Events.GuildRoleUpdate, (a, b) => serverLogs.logRoleUpdate(a, b));
 client.on(Events.InviteCreate, (inv) => serverLogs.onInviteCreate(inv));

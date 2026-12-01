@@ -132,8 +132,8 @@ export async function gateUnverified(guild: Guild, verifiedRoleId: string, verif
     if (!("permissionOverwrites" in ch)) continue;
     const ow = ch.permissionOverwrites.cache.get(everyone);
     if (ch.id === verifyChannelId) {
-      await ch.permissionOverwrites.edit(everyone, { ViewChannel: true, ReadMessageHistory: true }, { reason }).catch(() => undefined);
-      await ch.permissionOverwrites.edit(verifiedRoleId, { ViewChannel: false }, { reason }).catch(() => undefined);
+      if (!ow?.allow.has(PermissionFlagsBits.ViewChannel) || !ow.deny.has(PermissionFlagsBits.SendMessages)) await ch.permissionOverwrites.edit(everyone, { ViewChannel: true, ReadMessageHistory: true, SendMessages: false }, { reason }).catch(() => undefined);
+      if (!ch.permissionOverwrites.cache.get(verifiedRoleId)?.deny.has(PermissionFlagsBits.ViewChannel)) await ch.permissionOverwrites.edit(verifiedRoleId, { ViewChannel: false }, { reason }).catch(() => undefined);
       continue;
     }
     if (ow?.deny.has(PermissionFlagsBits.ViewChannel)) continue; // already private

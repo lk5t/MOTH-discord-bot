@@ -30,8 +30,11 @@ export async function onJoin(member: GuildMember): Promise<void> {
     await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member, cfg.cards.welcome && !member.user.bot);
     if (cfg.welcome.dm.enabled && !member.user.bot) await member.send(messagePayload(cfg.welcome.dm.message, templateContext({ member, guild: member.guild }))).catch(() => undefined);
   }
-  if (cfg.verification.enabled && cfg.verification.unverifiedRoleId) await member.roles.add(cfg.verification.unverifiedRoleId, "Awaiting verification").catch(() => undefined);
-  if (cfg.autorole.enabled) {
+  const gated = cfg.verification.enabled && !!cfg.verification.verifiedRoleId && member.guild.roles.cache.has(cfg.verification.verifiedRoleId);
+  if (gated && member.user.bot) await member.roles.add(cfg.verification.verifiedRoleId!, "Bots added by staff skip verification").catch(() => undefined);
+  if (gated && !member.user.bot && cfg.verification.unverifiedRoleId) await member.roles.add(cfg.verification.unverifiedRoleId, "Awaiting verification").catch(() => undefined);
+  // With verification on, members get their auto-roles only after verifying — so no role can unlock a channel early.
+  if (cfg.autorole.enabled && (member.user.bot || !gated)) {
     const roles = (member.user.bot ? cfg.autorole.botRoleIds : cfg.autorole.roleIds).filter((r) => member.guild.roles.cache.get(r)?.editable);
     const apply = () => roles.length && member.roles.add(roles, "MOTH auto-role").catch(() => undefined);
     if (cfg.autorole.delaySeconds) setTimeout(apply, cfg.autorole.delaySeconds * 1000); else await apply();
@@ -67,6 +70,10 @@ export async function grant(member: GuildMember): Promise<string | null> {
   if (member.roles.cache.has(cfg.verification.verifiedRoleId)) return "You're already verified.";
   await member.roles.add(cfg.verification.verifiedRoleId, "Verified");
   if (cfg.verification.unverifiedRoleId) await member.roles.remove(cfg.verification.unverifiedRoleId, "Verified").catch(() => undefined);
+  if (cfg.autorole.enabled) {
+    const roles = cfg.autorole.roleIds.filter((r) => member.guild.roles.cache.get(r)?.editable && !member.roles.cache.has(r));
+    if (roles.length) await member.roles.add(roles, "MOTH auto-role (after verifying)").catch(() => undefined);
+  }
   return null;
 }
 
