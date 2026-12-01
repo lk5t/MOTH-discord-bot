@@ -8,7 +8,7 @@ import {
   economyAccounts, modCases, publishEvent, renderMessage, roleMenus, securityEvents, ticketPanels, tickets, ticketTranscripts, updateGuildConfig,
   userAchievements, logChange, blueprintSchema, messageTemplateSchema, embedSchema, type GuildConfigSection,
   buildRecipe, suggestions, memberInvites, starboardPosts, tempVoiceChannels, memberBackups, guilds,
-  feeds, scheduledPosts, applicationForms, applications,
+  feeds, scheduledPosts, applicationForms, applications, knowledge,
 } from "@moth/core";
 import { ApiError, body, json, requireLevel, type GuildCtx } from "./api";
 import { bot } from "./bot";
@@ -185,6 +185,21 @@ const panelSchema = z.object({
   staffRoleIds: z.array(z.string()).default([]), parentCategoryId: z.string().nullable().default(null), enabled: z.boolean().default(true),
   categories: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().min(1).max(80), emoji: z.string().max(60).optional(), description: z.string().max(100).optional(), parentCategoryId: z.string().nullable().optional(), staffRoleIds: z.array(z.string()).default([]), openMessage: z.string().max(2000).optional(), defaultPriority: z.enum(["low", "normal", "high", "urgent"]).optional(), questions: z.array(z.object({ label: z.string().min(1).max(45), placeholder: z.string().max(100).optional(), required: z.boolean().optional(), long: z.boolean().optional() })).max(5).optional() })).min(1).max(25),
 });
+// ───────── What the assistant knows (learned from tickets + added by staff) ─────────
+const kbBody = z.object({ question: z.string().trim().min(3).max(300), answer: z.string().trim().min(3).max(800) });
+r("GET", "knowledge", async (ctx) => { requireLevel(ctx, "moderator"); return json(await db().select().from(knowledge).where(eq(knowledge.guildId, ctx.guildId)).orderBy(desc(knowledge.createdAt)).limit(500)); });
+r("POST", "knowledge", async (ctx) => {
+  requireLevel(ctx, "admin");
+  const b = await body(ctx.req, kbBody);
+  const [{ n }] = await db().select({ n: sql<number>`count(*)::int` }).from(knowledge).where(eq(knowledge.guildId, ctx.guildId));
+  if (n >= 500) throw new ApiError(400, "That's 500 answers — delete some old ones first.");
+  const [row] = await db().insert(knowledge).values({ ...b, guildId: ctx.guildId, source: "manual" }).returning();
+  await audit(ctx, "knowledge.add", b.question);
+  return json(row);
+});
+r("PATCH", "knowledge/:id", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, kbBody.partial()); const [row] = await db().update(knowledge).set(b).where(and(eq(knowledge.id, Number(ctx.p.id)), eq(knowledge.guildId, ctx.guildId))).returning(); return json(row); });
+r("DELETE", "knowledge/:id", async (ctx) => { requireLevel(ctx, "admin"); await db().delete(knowledge).where(and(eq(knowledge.id, Number(ctx.p.id)), eq(knowledge.guildId, ctx.guildId))); await audit(ctx, "knowledge.delete", ctx.p.id); return json({ ok: true }); });
+
 r("GET", "ticket-panels", async (ctx) => { requireLevel(ctx, "moderator"); return json(await db().select().from(ticketPanels).where(eq(ticketPanels.guildId, ctx.guildId)).orderBy(asc(ticketPanels.createdAt))); });
 r("POST", "ticket-panels", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, panelSchema); const [row] = await db().insert(ticketPanels).values({ ...b, guildId: ctx.guildId }).returning(); await audit(ctx, "ticketpanel.create", row.id, b); return json(row); });
 r("PATCH", "ticket-panels/:id", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, panelSchema.partial()); const [row] = await db().update(ticketPanels).set({ ...b, updatedAt: new Date() }).where(and(eq(ticketPanels.id, ctx.p.id), eq(ticketPanels.guildId, ctx.guildId))).returning(); await audit(ctx, "ticketpanel.update", ctx.p.id, b); return json(row); });

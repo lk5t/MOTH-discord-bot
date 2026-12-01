@@ -1,5 +1,5 @@
 import type {
-  AutocompleteInteraction, ChatInputCommandInteraction, MessageComponentInteraction, ModalSubmitInteraction,
+  AutocompleteInteraction, ChatInputCommandInteraction, MessageContextMenuCommandInteraction, RESTPostAPIContextMenuApplicationCommandsJSONBody, MessageComponentInteraction, ModalSubmitInteraction,
   RESTPostAPIChatInputApplicationCommandsJSONBody,
 } from "discord.js";
 import type { AccessLevel } from "../lib/permissions.js";
@@ -21,3 +21,9 @@ export interface ComponentHandler {
 }
 
 export const cid = (...parts: (string | number)[]) => ["moth", ...parts].join(":").slice(0, 100);
+
+/** Right-click → Apps menu entries on a message. */
+export interface MessageMenu {
+  data: RESTPostAPIContextMenuApplicationCommandsJSONBody;
+  execute(i: MessageContextMenuCommandInteraction<"cached">): Promise<void>;
+}

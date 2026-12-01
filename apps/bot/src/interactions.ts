@@ -1,5 +1,5 @@
 import { type Interaction } from "discord.js";
-import { commandMap, componentMap } from "./commands/index.js";
+import { commandMap, componentMap, menuMap } from "./commands/index.js";
 import { runCustomSlash } from "./modules/customCommands.js";
 import { handleDmAppeal } from "./modules/appeals.js";
 import { handleModmailInteraction } from "./modules/modmail.js";
@@ -36,6 +36,11 @@ async function handle(i: Interaction): Promise<void> {
         return;
       }
       await cmd.execute(i);
+      return;
+    }
+    if (i.isMessageContextMenuCommand()) {
+      analytics.command(i.guildId);
+      await menuMap.get(i.commandName)?.execute(i);
       return;
     }
     if (i.isMessageComponent() || i.isModalSubmit()) {

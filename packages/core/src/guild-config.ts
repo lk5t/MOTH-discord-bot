@@ -173,6 +173,27 @@ export const guildConfigSchema = z.object({
     autoCloseHours: z.number().int().min(0).max(720).default(0),
     aiFirstResponse: z.boolean().default(false),
     dmTranscript: z.boolean().default(true),
+    /** AI answers the member while staff are away, and steps aside the moment staff reply. */
+    aiAssist: z.boolean().default(true),
+    /** Learn reusable answers from tickets staff solved. */
+    aiLearn: z.boolean().default(true),
+    /** Facts the assistant may use: prices, links, policies, how-tos. */
+    aiKnowledge: z.string().max(6000).default(""),
+    /** Most AI replies per ticket before it hands over to staff. */
+    aiMaxReplies: z.number().int().min(1).max(30).default(6),
+  }).prefault({}),
+
+  /** Things Discord doesn't do on its own. */
+  smart: z.object({
+    /** Call out pings that were deleted straight away. */
+    ghostPings: z.boolean().default(true),
+    /** Answer questions in help channels from what MOTH knows. */
+    answers: z.boolean().default(true),
+    /** Help channels to answer in (empty = channels named help/support/questions). */
+    answerChannelIds: ids,
+    /** "Translate" and "Catch me up" on any message. */
+    translate: z.boolean().default(true),
+    catchup: z.boolean().default(true),
   }).prefault({}),
 
   leveling: z.object({

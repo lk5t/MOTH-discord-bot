@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import {
-  getDb, getGuildConfig, publishEvent, ticketPanels, tickets, ticketTranscripts, scheduledJobs, resolveAIClient, buildPersonalityPrompt, recordAIUsage,
+  getDb, getGuildConfig, publishEvent, ticketPanels, tickets, ticketTranscripts, scheduledJobs,
   type TicketCategoryDef, type EmbedData,
 } from "@moth/core";
 import { brandEmbed, BRAND, toApiEmbed, ok, fail } from "../lib/embeds.js";
@@ -14,6 +14,7 @@ import { sendLog } from "../lib/logs.js";
 import { respond } from "../lib/util.js";
 import { log } from "../context.js";
 import { fireAutomations } from "./automation.js";
+import { assistOnOpen, learnFromTicket } from "./ticketAssistant.js";
 
 const PRIORITY_EMOJI = { low: "🟢", normal: "🔵", high: "🟠", urgent: "🔴" } as const;
 type Priority = keyof typeof PRIORITY_EMOJI;
@@ -125,24 +126,12 @@ export async function openTicket(member: GuildMember, panel: Panel, cat: TicketC
   await channel.send({ content: `<@${member.id}> ${staffRoles.map((r) => `<@&${r}>`).join(" ")}`, embeds: [embed], components: ticketControls(t), allowedMentions: { users: [member.id], roles: staffRoles } });
   await publishEvent("ticket.updated", guild.id, { id: t.id, number, status: "open" });
   void fireAutomations(guild, "ticket_opened", { member, channel });
-  if (cfg.tickets.aiFirstResponse && answers.length) void aiFirstResponse(channel, cat, answers).catch(() => undefined);
+  void assistOnOpen(channel, t, cat, answers).catch((err) => log.warn({ err }, "ticket assistant failed"));
   return channel;
 }
 
-async function aiFirstResponse(channel: TextChannel, cat: TicketCategoryDef, answers: { question: string; answer: string }[]) {
-  const cfg = await getGuildConfig(channel.guildId);
-  const ai = await resolveAIClient(channel.guildId, cfg.ai.providerId);
-  if (!ai) return;
-  const r = await ai.complete([
-    { role: "system", content: buildPersonalityPrompt(cfg.ai, channel.guild.name) + "\n\nYou are drafting a first response in a support ticket. Acknowledge the issue, ask for any missing details, and offer general guidance. Make clear a human staff member will follow up." },
-    { role: "user", content: `Ticket category: ${cat.label}\n${answers.map((a) => `${a.question}: ${a.answer}`).join("\n")}` },
-  ], { maxTokens: 400 });
-  await recordAIUsage({ guildId: channel.guildId, feature: "ticket_first_response", inputTokens: r.inputTokens, outputTokens: r.outputTokens, providerKind: ai.config.kind });
-  await channel.send({ embeds: [brandEmbed("🤖 Automated first response", r.text.slice(0, 4000), BRAND.info).setFooter({ text: "AI-generated · a staff member will follow up" })] });
-}
-
 /** Generates a self-contained HTML transcript of a ticket channel. */
-export async function generateTranscript(channel: TextChannel, t: Ticket): Promise<{ html: string; count: number }> {
+export async function generateTranscript(channel: TextChannel, t: Ticket): Promise<{ html: string; count: number; messages: Message[] }> {
   const all: Message[] = [];
   let before: string | undefined;
   for (let i = 0; i < 20; i++) { // up to 2000 messages
@@ -155,7 +144,7 @@ export async function generateTranscript(channel: TextChannel, t: Ticket): Promi
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
   const rows = all.map((m) => `<div class="m"><img src="${esc(m.author.displayAvatarURL({ size: 64 }))}" alt=""><div><div class="h"><b>${esc(m.member?.displayName ?? m.author.username)}</b>${m.author.bot ? '<span class="bot">BOT</span>' : ""}<time>${m.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC</time></div>${m.content ? `<p>${esc(m.content).replace(/\n/g, "<br>")}</p>` : ""}${m.embeds.map((e) => `<div class="e">${e.title ? `<b>${esc(e.title)}</b><br>` : ""}${e.description ? esc(e.description).replace(/\n/g, "<br>") : ""}${e.fields.map((f) => `<div><b>${esc(f.name)}</b><br>${esc(f.value)}</div>`).join("")}</div>`).join("")}${[...m.attachments.values()].map((a) => `<a href="${esc(a.url)}">📎 ${esc(a.name)}</a>`).join(" ")}</div></div>`).join("\n");
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Ticket #${t.number} transcript</title><style>body{background:#0a0a0a;color:#e5e5e5;font:14px/1.5 system-ui,sans-serif;margin:0;padding:24px}header{border-bottom:1px solid #262626;margin-bottom:16px;padding-bottom:12px}h1{color:#dc143c;margin:0 0 4px;font-size:20px}.m{display:flex;gap:12px;padding:8px 0}.m img{width:36px;height:36px;border-radius:50%}.h time{color:#737373;font-size:12px;margin-left:8px}.bot{background:#dc143c;color:#fff;font-size:10px;padding:1px 4px;border-radius:3px;margin-left:6px}p{margin:2px 0}.e{border-left:3px solid #dc143c;background:#171717;padding:8px 12px;margin:4px 0;border-radius:4px}a{color:#fb7185}</style></head><body><header><h1>Ticket #${t.number} · ${esc(t.categoryLabel ?? "")}</h1><div>Opened by ${esc(t.openerTag ?? t.openerId)} · ${t.createdAt.toISOString()} · ${all.length} messages</div></header>${rows}</body></html>`;
-  return { html, count: all.length };
+  return { html, count: all.length, messages: all };
 }
 
 export async function closeTicket(actor: GuildMember, ticketId: string, reason?: string): Promise<void> {
@@ -169,7 +158,8 @@ export async function closeTicket(actor: GuildMember, ticketId: string, reason?:
   const db = getDb();
   await db.update(tickets).set({ status: "closed", closedAt: new Date(), closedById: actor.id, closeReason: reason ?? null }).where(eq(tickets.id, t.id));
   if (channel) {
-    const { html, count } = await generateTranscript(channel, t);
+    const { html, count, messages } = await generateTranscript(channel, t);
+    void learnFromTicket(guild, t, messages).catch((err) => log.warn({ err }, "ticket learning failed"));
     await db.insert(ticketTranscripts).values({ ticketId: t.id, html, messageCount: count });
     const file = () => new AttachmentBuilder(Buffer.from(html, "utf8"), { name: `ticket-${t.number}.html` });
     const summary = brandEmbed(`Ticket #${t.number} closed`, `**Category:** ${t.categoryLabel}\n**Opened by:** <@${t.openerId}>\n**Closed by:** <@${actor.id}>\n**Claimed by:** ${t.claimedById ? `<@${t.claimedById}>` : "—"}\n**Reason:** ${reason ?? "—"}\n**Messages:** ${count}`, BRAND.info).setTimestamp();

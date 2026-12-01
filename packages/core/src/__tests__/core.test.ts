@@ -413,3 +413,24 @@ test("architect v2 picks the right kind of server and honours every request", as
   assert.equal(designFromRequest("fivem rp city").archetype.key, "fivem");
   assert.equal(designFromRequest("minecraft server with a store").archetype.key, "minecraft");
 });
+
+test("knowledge: picks relevant answers, spots questions, parses learned entries", async () => {
+  const { relevantKnowledge, looksLikeQuestion, parseLearned, matchScore } = await import("../knowledge.js");
+  const kb = [
+    { id: 1, question: "My purchase didn't arrive after paying", answer: "Deliveries take up to 15 minutes. Check your DMs, then open a Purchase ticket with your order ID." },
+    { id: 2, question: "How do I join the Minecraft server?", answer: "Use the IP play.example.net on version 1.21." },
+    { id: 3, question: "How do I get verified?", answer: "Click Verify in #verify." },
+  ];
+  const hit = relevantKnowledge("i paid but my purchase never arrived??", kb);
+  assert.equal(hit[0]?.id, 1);
+  assert.equal(relevantKnowledge("what's the server ip for minecraft", kb)[0]?.id, 2);
+  assert.equal(relevantKnowledge("lol", kb).length, 0);
+  assert.ok(matchScore("purchases arriving", kb[0]) > 0.5);
+  assert.ok(looksLikeQuestion("how do I get the builder role"));
+  assert.ok(looksLikeQuestion("anyone know when the event starts?"));
+  assert.ok(!looksLikeQuestion("gg"));
+  assert.ok(!looksLikeQuestion("I love this server so much"));
+  assert.deepEqual(parseLearned('Sure! {"question":"Payment went through but no rank","answer":"Ranks apply on next login; relog after 5 minutes."}'), { question: "Payment went through but no rank", answer: "Ranks apply on next login; relog after 5 minutes." });
+  assert.equal(parseLearned('{"skip": true}'), null);
+  assert.equal(parseLearned("no json"), null);
+});

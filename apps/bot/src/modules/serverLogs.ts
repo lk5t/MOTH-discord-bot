@@ -42,7 +42,7 @@ async function emit(guild: Guild, kind: Kind, event: EventKey, build: () => Embe
 }
 
 /** Who did it, from the audit log (only if the entry is fresh and about this target). */
-async function executor(guild: Guild, type: AuditLogEvent, targetId?: string): Promise<string | null> {
+export async function executor(guild: Guild, type: AuditLogEvent, targetId?: string): Promise<string | null> {
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog)) return null;
   const logs = await guild.fetchAuditLogs({ type, limit: 3 }).catch(() => null);
   const entry = logs?.entries.find((e) => Date.now() - e.createdTimestamp < 8000 && (!targetId || (e.targetId ?? (e.target as { id?: string } | null)?.id) === targetId));

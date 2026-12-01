@@ -10,7 +10,7 @@ export interface FeatureDef {
   name: string;
   icon: string;
   description: string;
-  category: "Protection" | "Welcome & members" | "Community" | "Engagement" | "Support" | "Automation";
+  category: "Protection" | "Welcome & members" | "Community" | "Engagement" | "Support" | "Only on MOTH" | "Automation";
   isOn(c: GuildConfig): boolean;
   /** Setup packs that create what the feature needs (channels, roles, panels). */
   packs?: string[];
@@ -56,6 +56,12 @@ export const FEATURES: FeatureDef[] = [
   // Support
   { key: "tickets", name: "Support tickets", icon: "🎫", category: "Support", description: "An #open-a-ticket panel opens private channels with staff, with transcripts.", isOn: (c) => c.tickets.enabled, packs: ["support"], off: () => ({ tickets: { enabled: false } }), settings: "tickets" },
   { key: "modmail", name: "Modmail", icon: "📨", category: "Support", description: "Members DM MOTH to reach staff; each conversation becomes a private thread.", isOn: (c) => c.modmail.enabled, packs: ["modmail"], off: () => ({ modmail: { enabled: false } }), settings: "bot", hint: "Tell members: “DM @MOTH to contact staff”." },
+  { key: "ticketAI", name: "AI ticket assistant", icon: "🤖", category: "Support", description: "Answers members in their ticket while staff are away, using your rules, FAQ and past answers — and steps aside the moment staff reply. Learns from every ticket staff solve.", isOn: (c) => c.tickets.aiAssist, on: () => ({ tickets: { aiAssist: true, aiLearn: true } }), off: () => ({ tickets: { aiAssist: false } }), settings: "tickets", hint: "Add prices, links and policies under Tickets → AI assistant so it answers accurately." },
+  // Things Discord can't do
+  { key: "ghostPings", name: "Ghost-ping catcher", icon: "👻", category: "Only on MOTH", description: "Someone pings and deletes it? MOTH says who and what it said, so nobody's left wondering.", isOn: (c) => c.smart.ghostPings, on: () => ({ smart: { ghostPings: true } }), off: () => ({ smart: { ghostPings: false } }), settings: "features" },
+  { key: "smartAnswers", name: "Instant answers", icon: "⚡", category: "Only on MOTH", description: "In help channels, questions staff have answered before get answered instantly — from what MOTH learned in tickets.", isOn: (c) => c.smart.answers, on: () => ({ smart: { answers: true } }), off: () => ({ smart: { answers: false } }), settings: "tickets" },
+  { key: "translate", name: "Translate any message", icon: "🌍", category: "Only on MOTH", description: "Right-click a message → Apps → Translate: shows it in your own Discord language, only to you.", isOn: (c) => c.smart.translate, on: () => ({ smart: { translate: true } }), off: () => ({ smart: { translate: false } }), settings: "ai", hint: "Right-click a message → Apps → Translate." },
+  { key: "catchup", name: "Catch me up", icon: "📬", category: "Only on MOTH", description: "/catchup summarises what you missed since your last message — or right-click any message → Catch me up from here.", isOn: (c) => c.smart.catchup, on: () => ({ smart: { catchup: true } }), off: () => ({ smart: { catchup: false } }), settings: "ai", hint: "Type /catchup in a busy channel." },
   // Automation
   { key: "autopilot", name: "Autopilot", icon: "🤖", category: "Automation", description: "Keeps the layout organised, locks new channels behind verification and repairs deleted panels and log channels.", isOn: (c) => c.autopilot.enabled, on: (c) => ({ autopilot: { ...c.autopilot, enabled: true } }), off: (c) => ({ autopilot: { ...c.autopilot, enabled: false } }), settings: "setup" },
   { key: "backups", name: "Daily backups", icon: "💾", category: "Automation", description: "Backs up roles, channels, permissions and settings every night.", isOn: (c) => c.backups.autoDaily, on: () => ({ backups: { autoDaily: true } }), off: () => ({ backups: { autoDaily: false } }), settings: "settings" },

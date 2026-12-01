@@ -17,6 +17,8 @@ import { invalidateCustomCommands, runTriggerCommands } from "./modules/customCo
 import { onReaction } from "./modules/roleMenus.js";
 import { handleAIMessage } from "./modules/ai.js";
 import { trackTicketActivity } from "./modules/tickets.js";
+import { assistOnMessage } from "./modules/ticketAssistant.js";
+import { checkGhostPing, smartAnswer } from "./modules/smart.js";
 import { startScheduler, stopScheduler } from "./modules/scheduler.js";
 import { addCurrency } from "./modules/economy.js";
 import { getGuildConfig } from "@moth/core";
@@ -121,11 +123,12 @@ client.on(Events.MessageCreate, async (message) => {
     if (await handleCoOwner(message).catch((err) => { log.warn({ err }, "co-owner request failed"); return false; })) return;
     if (await applyChannelRules(message)) return;
     void trackTicketActivity(message);
+    void assistOnMessage(message).catch((err) => log.warn({ err }, "ticket assistant failed"));
     void handleMessageXp(message);
     void (async () => { const cfg = await getGuildConfig(message.guildId); if (cfg.economy.enabled && cfg.economy.messageReward) await addCurrency(message.guildId, message.author.id, cfg.economy.messageReward); })().catch(() => undefined);
     void runTriggerCommands(message);
     void fireAutomations(message.guild, "message", { member: message.member, message, channel: message.channel });
-    await handleAIMessage(message);
+    if (!(await smartAnswer(message).catch(() => false))) await handleAIMessage(message);
   } catch (err) { log.warn({ err }, "message handling failed"); }
 });
 client.on(Events.MessageUpdate, async (old, message) => {
@@ -135,6 +138,7 @@ client.on(Events.MessageUpdate, async (old, message) => {
 });
 client.on(Events.MessageDelete, (message) => {
   serverLogs.logMessageDelete(message);
+  void checkGhostPing(message).catch(() => undefined);
   // One of MOTH's panels may have been deleted — Autopilot re-posts it.
   if (message.inGuild() && message.author?.id === client.user?.id && message.components?.length) scheduleAutopilot(message.guild, "a MOTH panel was deleted", 30_000);
   if (message.inGuild() && !message.author?.bot) void fireAutomations(message.guild, "message_delete", { member: message.member, user: message.author, channel: message.channel, text: message.content ?? "" });

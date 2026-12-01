@@ -22,7 +22,7 @@ export const AREAS: Area[] = [
   { key: "community", label: "Community", icon: "bot", blurb: "Engagement, support and automation", pages: [
     { key: "bot", label: "Bot", keywords: "game updates steam youtube feeds scheduled posts applications modmail bump counting cards nickname" },
     { key: "tools", label: "Server tools", keywords: "logs voice rooms suggestions starboard channel rules sticky stats invites", hidden: true },
-    { key: "tickets", label: "Tickets", keywords: "support panel transcripts" },
+    { key: "tickets", label: "Tickets", keywords: "support panel transcripts ai assistant knowledge faq answers" },
     { key: "automation", label: "Automation", keywords: "workflows recipes welcome role menus" },
     { key: "commands", label: "Commands", keywords: "custom slash triggers" },
   ] },

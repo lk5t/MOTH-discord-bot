@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { EmbedData } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
 import { api, fmtDate, fmtDuration, fmtNum, timeAgo, useApi, useLive } from "@/components/hooks";
-import { Button, Card, Chip, Empty, Field, Input, Modal, NumberInput, PageHead, SaveBar, Select, Skeleton, Stat, Tabs, ToggleRow, useConfirm, useToast } from "@/components/ui";
+import { Button, Card, Chip, Empty, Field, Input, Modal, NumberInput, PageHead, SaveBar, Select, Skeleton, Stat, Tabs, Textarea, ToggleRow, useConfirm, useToast } from "@/components/ui";
 import { ChannelSelect, RoleMulti, useNames } from "@/components/pickers";
 import { MessageEditor } from "@/components/embed-editor";
 import { BarList } from "@/components/charts";
@@ -16,12 +16,12 @@ const PRI = { low: "🟢", normal: "🔵", high: "🟠", urgent: "🔴" };
 
 export function TicketsView() {
   const { can } = useGuild();
-  const [tab, setTab] = useState<"queue" | "panels" | "settings">("queue");
+  const [tab, setTab] = useState<"queue" | "assistant" | "panels" | "settings">("queue");
   return (
     <>
       <PageHead title="Tickets" description="Private support channels with claiming, priorities, forms and transcripts." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "queue", label: "Tickets" }, ...(can("admin") ? [{ value: "panels" as const, label: "Panels" }] : [])]} />
-      {tab === "queue" && <Queue />}{tab === "panels" && <Panels />}{tab === "settings" && <Settings />}
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "queue", label: "Tickets" }, ...(can("admin") ? [{ value: "assistant" as const, label: "🤖 AI assistant" }, { value: "panels" as const, label: "Panels" }] : [])]} />
+      {tab === "queue" && <Queue />}{tab === "assistant" && <Assistant />}{tab === "panels" && <Panels />}{tab === "settings" && <Settings />}
     </>
   );
 }
@@ -143,9 +143,87 @@ export function Settings() {
           <ToggleRow title="Delete channel when closed" description="Otherwise it's moved to the archive category." checked={t.deleteOnClose} onChange={(v) => set({ deleteOnClose: v })} />
           {t.deleteOnClose ? <Field label="Delete after (seconds)"><NumberInput value={t.deleteDelaySeconds} min={0} max={86400} onChange={(v) => set({ deleteDelaySeconds: v })} /></Field> : <Field label="Archive category"><ChannelSelect kind="category" value={t.archiveCategoryId} onChange={(v) => set({ archiveCategoryId: v })} placeholder="Keep in place" /></Field>}
         </Card>
-        <Card title="AI support" subtitle="Requires an AI provider."><ToggleRow title="Automated first response" description="Posts an AI-drafted reply based on the ticket form. Clearly labelled; staff still follow up." checked={t.aiFirstResponse} onChange={(v) => set({ aiFirstResponse: v })} /></Card>
+        <Card title="AI assistant"><ToggleRow title="Answer members while staff are away" description="Steps aside the moment staff reply. Set it up under the AI assistant tab." checked={t.aiAssist} onChange={(v) => set({ aiAssist: v })} /></Card>
       </div>
       <SaveBar dirty={cfg.dirty} saving={cfg.saving} onSave={cfg.save} onReset={cfg.reset} />
     </>
+  );
+}
+
+type Entry = { id: number; question: string; answer: string; source: "ticket" | "manual"; ticketNumber: number | null; uses: number; createdAt: string };
+
+/** The AI ticket assistant: what it does, what it knows, what it has learned. */
+function Assistant() {
+  const { guildId } = useGuild();
+  const cfg = useGuildConfig();
+  const toast = useToast(); const confirm = useConfirm();
+  const kb = useApi<Entry[]>(`/api/guilds/${guildId}/knowledge`);
+  const [draft, setDraft] = useState<{ id?: number; question: string; answer: string } | null>(null);
+  const [filter, setFilter] = useState("");
+  if (!cfg.config) return <Skeleton h={300} />;
+  const t = cfg.config.tickets, sm = cfg.config.smart;
+  const set = (p: Partial<typeof t>) => cfg.update("tickets", p);
+  const entries = (kb.data ?? []).filter((e) => !filter || `${e.question} ${e.answer}`.toLowerCase().includes(filter.toLowerCase()));
+  const learned = (kb.data ?? []).filter((e) => e.source === "ticket").length;
+  async function saveEntry() {
+    if (!draft) return;
+    try {
+      await api(`/api/guilds/${guildId}/knowledge${draft.id ? `/${draft.id}` : ""}`, { method: draft.id ? "PATCH" : "POST", body: { question: draft.question, answer: draft.answer } });
+      setDraft(null); void kb.reload(); toast("Saved");
+    } catch (e) { toast((e as Error).message, true); }
+  }
+  async function remove(e: Entry) {
+    if (!(await confirm({ title: "Forget this answer?", body: e.question, danger: true, confirm: "Forget" }))) return;
+    try { await api(`/api/guilds/${guildId}/knowledge/${e.id}`, { method: "DELETE" }); void kb.reload(); } catch (err) { toast((err as Error).message, true); }
+  }
+  return (
+    <div className="stack" style={{ gap: 16 }}>
+      <Card accent>
+        <div className="row wrap" style={{ gap: 14, alignItems: "flex-start" }}>
+          <span style={{ fontSize: 34, lineHeight: 1 }}>🤖</span>
+          <div className="grow" style={{ minWidth: 240 }}>
+            <h2 style={{ margin: 0 }}>Members get help instantly — even at 3am</h2>
+            <p className="muted small" style={{ margin: "6px 0 0" }}>When a ticket opens, the assistant answers from your rules, FAQ and the facts below, asks for the details staff will need, and hands over with a short brief when something needs a human. The moment a staff member types, it steps aside. Every ticket staff solve teaches it a new answer.</p>
+          </div>
+        </div>
+        <div className="mt">
+          <ToggleRow title="Answer members while staff are away" checked={t.aiAssist} onChange={(v) => set({ aiAssist: v })} />
+          <ToggleRow title="Learn from solved tickets" description="After staff close a ticket, MOTH saves the general fix (no names or personal details) for next time." checked={t.aiLearn} onChange={(v) => set({ aiLearn: v })} />
+          <ToggleRow title="Instant answers in help channels" description="Questions in #help / #support that match something MOTH knows get answered on the spot." checked={sm.answers} onChange={(v) => cfg.update("smart", { answers: v })} />
+          <Field label="Hand over to staff after" hint="AI replies per ticket" className="mt"><NumberInput value={t.aiMaxReplies} min={1} max={30} onChange={(v) => set({ aiMaxReplies: v })} /></Field>
+        </div>
+      </Card>
+
+      <Card title="What it should know" subtitle="Prices, links, store/server IP, refund policy, common fixes — the more you put here, the better its answers. It already reads your rules, FAQ and info channels.">
+        <Textarea rows={8} value={t.aiKnowledge} maxLength={6000} onChange={(e) => set({ aiKnowledge: e.target.value })} placeholder={"e.g.\nVIP rank costs $10 at store.example.com — delivered in-game within 15 minutes.\nRefunds: only within 48h if the item wasn't delivered. Staff handle refunds.\nServer IP: play.example.com (Java 1.21)"} />
+        <div className="small faint" style={{ textAlign: "right" }}>{t.aiKnowledge.length}/6000</div>
+      </Card>
+
+      <Card title={`Answers it knows · ${fmtNum(kb.data?.length ?? 0)}`} subtitle={learned ? `${learned} learned from tickets staff solved.` : "Learned answers appear here automatically after staff solve tickets."}
+        actions={<div className="row"><Input placeholder="Search…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: 160 }} /><Button onClick={() => setDraft({ question: "", answer: "" })}><I.plus /> Add</Button></div>}>
+        {!kb.data ? <Skeleton h={120} /> : !entries.length ? <Empty title={filter ? "No matches" : "Nothing yet"}>{filter ? "Try another word." : "Add common questions yourself, or let it learn as staff solve tickets."}</Empty> :
+          <div className="stack" style={{ gap: 8 }}>{entries.map((e) => (
+            <div key={e.id} className="row" style={{ alignItems: "flex-start", gap: 12, padding: "10px 12px", border: "1px solid var(--line-2)", borderRadius: 10 }}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <b>{e.question}</b>
+                <div className="small muted" style={{ whiteSpace: "pre-wrap", marginTop: 2 }}>{e.answer}</div>
+                <div className="row wrap small faint" style={{ marginTop: 6, gap: 6 }}>{e.source === "ticket" ? <Chip tone="ok">learned from ticket #{e.ticketNumber}</Chip> : <Chip>added by staff</Chip>}<span>used {e.uses}×</span><span>· {timeAgo(e.createdAt)}</span></div>
+              </div>
+              <div className="row" style={{ gap: 4 }}>
+                <Button size="sm" variant="ghost" onClick={() => setDraft({ id: e.id, question: e.question, answer: e.answer })}>Edit</Button>
+                <Button size="sm" variant="ghost" onClick={() => remove(e)} aria-label="Forget"><I.trash /></Button>
+              </div>
+            </div>))}
+          </div>}
+      </Card>
+
+      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Edit answer" : "Add an answer"} footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" disabled={!draft || draft.question.trim().length < 3 || draft.answer.trim().length < 3} onClick={saveEntry}>Save</Button></>}>
+        {draft && <div className="stack">
+          <Field label="When someone asks…"><Input value={draft.question} maxLength={300} onChange={(e) => setDraft({ ...draft, question: e.target.value })} placeholder="I paid but didn't get my rank" /></Field>
+          <Field label="…the answer is"><Textarea rows={5} value={draft.answer} maxLength={800} onChange={(e) => setDraft({ ...draft, answer: e.target.value })} placeholder="Ranks are delivered within 15 minutes. Rejoin the server; if it's still missing, staff will check your order." /></Field>
+        </div>}
+      </Modal>
+      <SaveBar dirty={cfg.dirty} saving={cfg.saving} onSave={cfg.save} onReset={cfg.reset} />
+    </div>
   );
 }

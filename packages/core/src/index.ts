@@ -20,3 +20,4 @@ export * from "./feeds.js";
 export * from "./security/scam.js";
 export * from "./security/reputation.js";
 export * from "./coowner.js";
+export * from "./knowledge.js";

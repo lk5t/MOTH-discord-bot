@@ -1,5 +1,5 @@
 import { REST, Routes, type Client, type Guild } from "discord.js";
-import { commands, BUILTIN_NAMES } from "./commands/index.js";
+import { commandBodies, BUILTIN_NAMES } from "./commands/index.js";
 import { customSlashDefinitions } from "./modules/customCommands.js";
 import { env } from "./env.js";
 import { log } from "./context.js";
@@ -16,7 +16,7 @@ export function scheduleGuildCommandSync(guild: Guild, delayMs = 3000): void {
 export async function syncGuildCommands(guild: Guild): Promise<number> {
   try {
     const custom = await customSlashDefinitions(guild.id, BUILTIN_NAMES);
-    const body = env.COMMAND_SCOPE === "guild" ? [...commands.map((c) => c.data), ...custom] : custom;
+    const body = env.COMMAND_SCOPE === "guild" ? [...commandBodies(), ...custom] : custom;
     await rest().put(Routes.applicationGuildCommands(env.DISCORD_CLIENT_ID, guild.id), { body });
     return body.length;
   } catch (err) {
@@ -27,7 +27,7 @@ export async function syncGuildCommands(guild: Guild): Promise<number> {
 
 export async function syncAllCommands(client: Client): Promise<void> {
   if (env.COMMAND_SCOPE === "global") {
-    await rest().put(Routes.applicationCommands(env.DISCORD_CLIENT_ID), { body: commands.map((c) => c.data) }).catch((err) => log.error({ err }, "global command sync failed"));
+    await rest().put(Routes.applicationCommands(env.DISCORD_CLIENT_ID), { body: commandBodies() }).catch((err) => log.error({ err }, "global command sync failed"));
   } else {
     // Remove stale global commands when switching to guild scope.
     await rest().put(Routes.applicationCommands(env.DISCORD_CLIENT_ID), { body: [] }).catch(() => undefined);

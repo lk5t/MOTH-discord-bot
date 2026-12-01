@@ -186,6 +186,9 @@ export const tickets = pgTable("tickets", {
   closedById: text("closed_by_id"),
   closeReason: text("close_reason"),
   firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
+  /** AI assistant state: active until staff reply, "handoff" once it asked for a human, "off" when disabled for this ticket. */
+  aiState: text("ai_state").$type<"active" | "handoff" | "off">().notNull().default("active"),
+  aiReplies: integer("ai_replies").notNull().default(0),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
@@ -593,3 +596,19 @@ export const modmailThreads = pgTable("modmail_threads", {
   createdAt: createdAt(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
 }, (t) => [index("modmail_user").on(t.userId, t.status), uniqueIndex("modmail_thread").on(t.threadId)]);
+
+/**
+ * What MOTH knows about this server: answers staff gave in solved tickets
+ * (learned automatically) and entries the owner added. Used by the ticket
+ * assistant and smart answers in help channels.
+ */
+export const knowledge = pgTable("knowledge", {
+  id: serial("id").primaryKey(),
+  guildId: text("guild_id").notNull(),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  source: text("source").$type<"ticket" | "manual">().notNull().default("manual"),
+  ticketNumber: integer("ticket_number"),
+  uses: integer("uses").notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [index("knowledge_guild").on(t.guildId)]);
