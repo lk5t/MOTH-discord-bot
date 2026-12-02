@@ -6,6 +6,8 @@ import { fetchGuilds, refreshToken, type DiscordGuild } from "./discord";
 
 export const SESSION_COOKIE = "moth_session";
 export const SESSION_DAYS = 7;
+/** Signed out automatically after this long without using the dashboard. */
+export const IDLE_DAYS = 3;
 
 export type Session = typeof dashboardSessions.$inferSelect;
 
@@ -26,6 +28,7 @@ export async function getSession(): Promise<Session | null> {
   const db = getDb();
   const [s] = await db.select().from(dashboardSessions).where(eq(dashboardSessions.id, sha256(token)));
   if (!s || s.expiresAt.getTime() < Date.now()) return null;
+  if (Date.now() - s.lastSeenAt.getTime() > IDLE_DAYS * 86_400_000) { await db.delete(dashboardSessions).where(eq(dashboardSessions.id, s.id)); return null; }
   if (Date.now() - s.lastSeenAt.getTime() > 5 * 60_000) await db.update(dashboardSessions).set({ lastSeenAt: new Date() }).where(eq(dashboardSessions.id, s.id));
   return s;
 }
@@ -56,3 +59,24 @@ export async function userGuilds(s: Session, force = false): Promise<DiscordGuil
     throw err;
   }
 }
+
+/** The signed-in user's sessions (devices), newest first. `current` marks this browser. */
+export async function listSessions(s: Session) {
+  const rows = await getDb().select({ id: dashboardSessions.id, userAgent: dashboardSessions.userAgent, ip: dashboardSessions.ip, createdAt: dashboardSessions.createdAt, lastSeenAt: dashboardSessions.lastSeenAt, expiresAt: dashboardSessions.expiresAt })
+    .from(dashboardSessions).where(eq(dashboardSessions.userId, s.userId));
+  return rows.filter((r) => r.expiresAt.getTime() > Date.now()).sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
+    .map((r) => ({ id: r.id.slice(0, 16), device: describeAgent(r.userAgent), ip: maskIp(r.ip), createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, current: r.id === s.id }));
+}
+export async function revokeSessions(s: Session, which: "others" | "all" | string) {
+  const rows = await getDb().select({ id: dashboardSessions.id }).from(dashboardSessions).where(eq(dashboardSessions.userId, s.userId));
+  const kill = rows.filter((r) => which === "all" || (which === "others" ? r.id !== s.id : r.id.startsWith(which) && which.length >= 16));
+  for (const r of kill) await getDb().delete(dashboardSessions).where(eq(dashboardSessions.id, r.id));
+  return kill.length;
+}
+export function describeAgent(ua: string | null): string {
+  if (!ua) return "Unknown device";
+  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : /Discord/i.test(ua) ? "Discord" : "Browser";
+  const os = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
+}
+export const maskIp = (ip: string | null) => !ip ? "—" : ip.includes(":") ? ip.split(":").slice(0, 3).join(":") + ":…" : ip.replace(/\.\d+$/, ".x");

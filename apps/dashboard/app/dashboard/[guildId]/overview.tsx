@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FEATURES, setupRecommendations } from "@moth/core/shared";
 import { useGuild, useGuildConfig } from "@/components/guild";
 import { fmtNum, timeAgo, useApi, useLive } from "@/components/hooks";
@@ -64,6 +64,7 @@ export function OverviewView() {
         {d?.live && <div className="row wrap"><Chip>👥 {fmtNum(d.live.memberCount)}</Chip><Chip>💎 {d.live.boosts} boosts</Chip></div>}
       </div>
 
+      {can("admin") && cfg.config && <GettingStarted guildId={guildId} c={cfg.config} />}
       {(d?.state?.raidMode || d?.state?.lockdown) && <Card accent className="mb"><div className="row"><I.alert style={{ color: "var(--crimson)", width: 20 }} /><b>{d.state.raidMode ? "Raid mode is on" : "The server is locked down"}</b><Link className="btn sm" href={`/dashboard/${guildId}/security`} style={{ marginLeft: "auto" }}>Review</Link></div></Card>}
       {d?.live && !d.live.botPermissions.administrator && !(d.live.botPermissions.manageRoles && d.live.botPermissions.manageChannels) && <Card className="mb"><div className="row"><Chip tone="warn">Permissions</Chip><span className="muted">MOTH is missing Manage Roles / Manage Channels — re-invite it with Administrator.</span></div></Card>}
 
@@ -99,4 +100,29 @@ export function OverviewView() {
       </div>
     </>
   );
+}
+
+/** First steps for a new server — ticks itself off as things get done; can be hidden. */
+function GettingStarted({ guildId, c }: { guildId: string; c: NonNullable<ReturnType<typeof useGuildConfig>["config"]> }) {
+  const key = `moth:start:${guildId}`;
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => { try { setHidden(localStorage.getItem(key) === "1"); } catch { setHidden(false); } }, [key]);
+  const items = [
+    { done: c.verification.enabled, title: "Verification is protecting your server", sub: "New members only see #verify until they verify — already on.", href: "security" },
+    { done: c.tickets.enabled || c.welcome.enabled, title: "Build your server with the AI Architect", sub: "Answer a few questions and MOTH sets up channels, roles and tickets.", href: "architect" },
+    { done: c.general.accentColor.toUpperCase() !== "#DC143C", title: "Pick your brand colour", sub: "Every message and panel MOTH sends will match it.", href: "settings" },
+    { done: FEATURES.filter((f) => f.isOn(c)).length > 25, title: "Look through the features", sub: "Most are on already — switch off anything you don't want.", href: "features" },
+    { done: false, title: "Get your members backed up", sub: "Post a “Back me up” button so you can bring members back if anything happens.", href: "pull" },
+  ];
+  const left = items.filter((i) => !i.done).length;
+  if (hidden || !left) return null;
+  return <Card className="mb" title="Getting started" subtitle={`${items.length - left} of ${items.length} done — each takes about a minute.`} actions={<button type="button" className="small faint" style={{ background: "none", border: 0, cursor: "pointer", color: "var(--text-3)" }} onClick={() => { try { localStorage.setItem(key, "1"); } catch { /* private mode */ } setHidden(true); }}>Hide</button>}>
+    <div className="stack" style={{ gap: 6 }}>{items.map((i) => (
+      <Link key={i.title} href={`/dashboard/${guildId}/${i.href}`} className="list-item" style={{ textDecoration: "none", color: "inherit", opacity: i.done ? 0.6 : 1 }}>
+        <span style={{ width: 22, height: 22, borderRadius: "50%", display: "grid", placeItems: "center", flex: "none", background: i.done ? "var(--ok)" : "var(--bg-3)", color: "#fff", fontSize: 12 }}>{i.done ? "✓" : ""}</span>
+        <div className="grow"><b style={{ textDecoration: i.done ? "line-through" : undefined }}>{i.title}</b><div className="small faint">{i.sub}</div></div>
+        {!i.done && <span className="small" style={{ color: "var(--crimson)" }}>Start →</span>}
+      </Link>))}
+    </div>
+  </Card>;
 }

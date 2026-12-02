@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
-import { createLogger, encryptSecret, getDb, memberBackups } from "@moth/core";
+import { eq } from "drizzle-orm";
+import { createLogger, dashboardSessions, encryptSecret, getDb, memberBackups } from "@moth/core";
 import { bot } from "@/lib/bot";
 import { exchangeCode, fetchUser } from "@/lib/discord";
-import { createSession, SESSION_COOKIE, SESSION_DAYS } from "@/lib/session";
+import { createSession, describeAgent, maskIp, SESSION_COOKIE, SESSION_DAYS } from "@/lib/session";
 import { env } from "@/lib/env";
 
 const log = createLogger("dashboard");
@@ -23,10 +24,12 @@ export async function GET(req: Request) {
     const token = await exchangeCode(code);
     const u = await fetchUser(token.access_token);
     const h = await headers();
+    const ua = h.get("user-agent"), ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+    void newDeviceAlert(u.id, ua, ip);
     const sessionToken = await createSession({
       user: { id: u.id, username: u.username, globalName: u.global_name, avatar: u.avatar },
       accessToken: token.access_token, refreshToken: token.refresh_token, expiresIn: token.expires_in,
-      userAgent: h.get("user-agent"), ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      userAgent: ua, ip,
     });
     const res = NextResponse.redirect(`${base}${saved.next}`);
     res.cookies.set(SESSION_COOKIE, sessionToken, { httpOnly: true, sameSite: "lax", secure: base.startsWith("https://"), maxAge: SESSION_DAYS * 86400, path: "/" });
@@ -58,4 +61,15 @@ async function verifyCallback(code: string, guildId: string, base: string, backu
     log.warn({ err }, "verification callback failed");
     return done({ status: "error", message: "Verification failed — go back to Discord and press Verify again." });
   }
+}
+
+/** DMs you (from MOTH) when your account signs in from a device it hasn't seen before. */
+async function newDeviceAlert(userId: string, ua: string | null, ip: string | null) {
+  try {
+    const prev = await getDb().select({ ua: dashboardSessions.userAgent, ip: dashboardSessions.ip }).from(dashboardSessions).where(eq(dashboardSessions.userId, userId));
+    const device = describeAgent(ua);
+    if (!prev.length || prev.some((p) => describeAgent(p.ua) === device && p.ip === ip)) return; // first sign-in, or a known device
+    const base = env().DASHBOARD_URL.replace(/\/$/, "");
+    await bot(`/notify-user`, { body: { userId, title: "🔐 New sign-in to your MOTH dashboard", description: `Someone signed in as you from **${device}** (${maskIp(ip)}).\n\nWasn't you? Open ${base}/account and press **Sign out everywhere**, then check Discord → Settings → Authorized Apps.` } });
+  } catch (err) { log.warn({ err }, "new device alert failed"); }
 }

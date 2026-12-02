@@ -7,6 +7,7 @@ import { GuildProvider, type Level } from "@/components/guild";
 import { useApi, useLive } from "@/components/hooks";
 import { AREAS, areaOf } from "@/components/areas";
 import { CommandPalette } from "@/components/palette";
+import { UserMenu } from "@/components/user-menu";
 
 type Nav = { key: string; label: string };
 type User = { id: string; username: string; globalName: string | null; avatar: string | null };
@@ -67,11 +68,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
               </Link>
             ); })}
           </nav>
-          <div className="sidebar-foot">
-            <img className="avatar" src={user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64` : `https://cdn.discordapp.com/embed/avatars/0.png`} alt="" />
-            <div className="grow"><div className="ellipsis" style={{ fontWeight: 500, fontSize: 13 }}>{user.globalName ?? user.username}</div><div className="small faint">{level}</div></div>
-            <form action="/api/auth/logout" method="post"><button className="btn ghost sm" title="Sign out" aria-label="Sign out"><I.logout /></button></form>
-          </div>
+          <div className="sidebar-foot"><div className="grow" style={{ minWidth: 0 }}><UserMenu user={user} level={level} /></div></div>
         </aside>
 
         <div className="main">
@@ -86,6 +83,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
             <div className="row">
               <span className={`live ${live ? "pulse-once" : ""}`} title="Changes sync live with Discord"><span className="dot ok" /> <span className="desktop-only">Live</span></span>
               <button type="button" className="btn ghost sm mobile-only" onClick={() => setPalette(true)} aria-label="Search"><I.search /></button>
+              <span className="mobile-only"><UserMenu user={user} compact /></span>
             </div>
           </header>
           <div className="content" key={path}>{children}</div>

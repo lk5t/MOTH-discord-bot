@@ -51,6 +51,10 @@ export async function guildContext(req: Request, guildId: string, params: string
   checkOrigin(req);
   const session = await getSession();
   if (!session) throw new ApiError(401, "Not signed in");
+  // Generous for normal use, stops scripted abuse of a stolen session.
+  const { enforceRate } = await import("./ratelimit");
+  enforceRate(`u:${session.userId}`, 300, 60_000);
+  if (req.method !== "GET") enforceRate(`w:${session.userId}`, 60, 60_000);
   if (!/^\d{15,22}$/.test(guildId)) throw new ApiError(400, "Invalid guild");
   const level = await guildAccess(session, guildId);
   if (level === "none") throw new ApiError(403, "You don't have access to this server");
