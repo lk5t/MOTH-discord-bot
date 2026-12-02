@@ -1,5 +1,6 @@
 import { AuditLogEvent, Client, Events, GatewayIntentBits, Options, Partials, type Guild } from "discord.js";
 import { installAccentEverywhere, primeTheme, runThemed } from "./lib/embeds.js";
+import { recolourPanels } from "./modules/recolour.js";
 import { EventSubscriber, closeDb, ensureGuild, getDb, guilds, invalidateGuildConfig, runMigrations, startHeartbeat, waitForDatabase, publishEvent, memberLevels } from "@moth/core";
 import { eq, sql } from "drizzle-orm";
 import { env } from "./env.js";
@@ -272,7 +273,10 @@ const events = new EventSubscriber(env.DATABASE_URL, (m) => log.warn(m));
 events.on((e) => {
   if (e.type === "config.updated") {
     invalidateGuildConfig(e.guildId);
-    void primeTheme(e.guildId);
+    void primeTheme(e.guildId).then(({ before, after }) => {
+      const g = client.guilds.cache.get(e.guildId);
+      if (g && before !== undefined && before !== after) void recolourPanels(g, before, after);
+    });
     const g = client.guilds.cache.get(e.guildId);
     if (g) setTimeout(() => { void refreshStickies(g).catch(() => undefined); void updateStatsChannels(g).catch(() => undefined); void applyNickname(g); }, 1500);
   }

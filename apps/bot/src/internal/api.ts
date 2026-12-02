@@ -115,8 +115,8 @@ route("POST", "/v1/guilds/:guildId/raid-mode", async ({ guild, body }) => {
 
 // ── Architect ──
 route("POST", "/v1/guilds/:guildId/architect/sessions", async ({ guild, body }) => {
-  const input = z.object({ mode: z.enum(["create", "quick", "improve", "redesign"]), prompt: z.string().min(1).max(4000).optional(), userId: z.string() }).parse(body);
-  return createSession(guild, input.userId, input.mode, input.prompt);
+  const input = z.object({ mode: z.enum(["create", "quick", "improve", "redesign"]), prompt: z.string().min(1).max(4000).optional(), userId: z.string(), icon: z.string().max(1_500_000).optional() }).parse(body);
+  return createSession(guild, input.userId, input.mode, input.prompt, { icon: input.icon });
 });
 route("POST", "/v1/guilds/:guildId/architect/sessions/:sessionId/messages", async ({ guild, params, body }) => {
   const s = await getSession(guild.id, params.sessionId); if (!s) throw new HttpError(404, "Session not found");

@@ -73,7 +73,7 @@ export const SETUP_PACKS: SetupPack[] = [
     roles: [{ key: "member", name: "Member", color: "#9CA3AF" }],
     existing: (c) => clean({ welcome: c.welcome.channelId, member: c.autorole.roleIds[0] }),
     config: (ids, c) => ({
-      welcome: { enabled: true, channelId: ids.welcome },
+      welcome: { enabled: true, channelId: ids.welcome, dm: { ...c.welcome.dm, enabled: true } },
       goodbye: { enabled: true, channelId: c.goodbye.channelId ?? ids.welcome },
       autorole: { enabled: true, roleIds: [...new Set([...c.autorole.roleIds, ids.member])] },
       community: { milestones: { ...c.community.milestones, enabled: true, channelId: c.community.milestones.channelId ?? ids.welcome } },

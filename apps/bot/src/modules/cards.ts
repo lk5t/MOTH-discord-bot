@@ -112,3 +112,21 @@ export async function serverCard(o: { name: string; iconUrl: string | null; memb
   });
   return new AttachmentBuilder(await c.encode("png"), { name: "server.png" });
 }
+
+/** A clean server icon: the server's initials on a glow in the accent colour. Returns a PNG buffer. */
+export function serverIcon(name: string, accent: string): Buffer {
+  const S = 512;
+  const c = createCanvas(S, S); const ctx = c.getContext("2d");
+  const bg = ctx.createLinearGradient(0, 0, S, S); bg.addColorStop(0, "#17171a"); bg.addColorStop(1, "#0a0a0b");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, S, S);
+  const glow = ctx.createRadialGradient(S * 0.5, S * 0.42, 20, S * 0.5, S * 0.5, S * 0.72); glow.addColorStop(0, `${accent}cc`); glow.addColorStop(0.55, `${accent}33`); glow.addColorStop(1, `${accent}00`);
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = `${accent}`; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(S / 2, S / 2, S * 0.4, 0, Math.PI * 2); ctx.stroke();
+  const words = noEmoji(name).replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
+  const initials = (words.length >= 2 ? words[0][0] + words[1][0] : (words[0] ?? "M").slice(0, 2)).toUpperCase();
+  ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = `bold ${initials.length > 1 ? 190 : 240}px ${FONT}`;
+  ctx.shadowColor = `${accent}`; ctx.shadowBlur = 40;
+  ctx.fillText(initials, S / 2, S / 2 + 8);
+  return c.toBuffer("image/png");
+}

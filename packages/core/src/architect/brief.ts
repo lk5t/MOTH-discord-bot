@@ -182,6 +182,7 @@ const reqSchema = z.object({
   tickets: z.array(z.string().max(60)).max(20).default([]),
   exclude: z.array(z.string().max(30)).max(15).default([]),
   emoji: z.boolean().optional(),
+  welcome_dm: z.string().max(500).optional(),
 });
 
 const REQ_PROMPT = `You read a request for a Discord server and list ONLY what the person literally asked for. Never invent extras — MOTH adds the standard layout itself.
@@ -193,13 +194,15 @@ Reply with ONLY JSON:
  "roles": ["Role names they asked for"],
  "tickets": ["ticket types they asked for, e.g. Purchase support, Refunds"],
  "exclude": [any of: voice, memes, leveling, economy, verification, tickets, giveaways, emoji, suggestions, media, faq, events, applications],
- "emoji": true/false only if they said}`;
+ "emoji": true/false only if they said,
+ "welcome_dm": "the ONE thing you write yourself: a warm 1–2 sentence DM for new members, in the server's tone, saying what the server is about. Use {server} for the server name and {user.name} for theirs. No links."}`;
 
 const EXCLUDE_KEYS = new Set(["voice", "memes", "leveling", "economy", "verification", "tickets", "giveaways", "emoji", "suggestions", "media", "faq", "events", "applications", "staff", "roles", "nsfw"]);
 
 /** Request → design. With AI: the model's reading is merged into the literal one (it can add, never drop). */
-export async function designWithAI(ai: AIClient | null, request: string, opts: { serverName?: string; existingNames?: string[] } = {}, signal?: AbortSignal): Promise<DesignResult & { usage?: CompletionResult }> {
+export async function designWithAI(ai: AIClient | null, request: string, opts: { serverName?: string; existingNames?: string[]; icon?: string } = {}, signal?: AbortSignal): Promise<DesignResult & { usage?: CompletionResult }> {
   let req: Requirements = extractRequirements(request);
+  if (opts.icon) req.icon = opts.icon;
   if (opts.existingNames?.length && !ARCHETYPES.some((a) => a.key === req.archetype && a.match.some((re) => re.test(request)))) {
     req.archetype = (await import("./archetypes.js")).detectArchetype(`${request} ${opts.existingNames.join(" ")}`).key;
   }
@@ -214,8 +217,10 @@ export async function designWithAI(ai: AIClient | null, request: string, opts: {
         sections: data.sections.map((s) => ({ name: splitWords(s.name), channels: s.channels })),
         roles: data.roles.map((r) => splitWords(r)), tickets: data.tickets,
         exclude: data.exclude.map((e) => e.toLowerCase().trim()).filter((e) => EXCLUDE_KEYS.has(e)), emoji: data.emoji,
+        welcomeDm: data.welcome_dm && /\{server\}|\w{4,}/.test(data.welcome_dm) && !/https?:\/\//.test(data.welcome_dm) ? data.welcome_dm : undefined,
       });
     } catch { /* the literal reading is always enough to design */ }
   }
+  if (opts.icon) req.icon = opts.icon;
   return { ...designServer(req, opts), usage };
 }

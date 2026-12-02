@@ -253,7 +253,7 @@ r("POST", "automations/recipes", async (ctx) => {
 r("POST", "setup", async (ctx) => {
   requireLevel(ctx, "admin");
   const b = await body(ctx.req, z.object({ packs: z.array(z.string()).min(1).max(20), dry: z.boolean().default(true) }));
-  const out = await bot(`/guilds/${ctx.guildId}/setup`, { body: { ...b, actorId: ctx.userId }, timeoutMs: 180_000 });
+  const out = await bot(`/guilds/${ctx.guildId}/setup`, { body: { ...b, actorId: ctx.userId }, timeoutMs: 240_000 });
   if (!b.dry) await audit(ctx, "setup.apply", b.packs.join(","));
   return json(out);
 });
@@ -624,8 +624,8 @@ r("GET", "ai/usage", async (ctx) => {
 // ───────── Architect ─────────
 r("GET", "architect/sessions", async (ctx) => { requireLevel(ctx, "admin"); return json(await db().select({ id: architectSessions.id, mode: architectSessions.mode, title: architectSessions.title, status: architectSessions.status, userId: architectSessions.userId, createdAt: architectSessions.createdAt, updatedAt: architectSessions.updatedAt }).from(architectSessions).where(eq(architectSessions.guildId, ctx.guildId)).orderBy(desc(architectSessions.updatedAt)).limit(30)); });
 r("GET", "architect/sessions/:id", async (ctx) => { requireLevel(ctx, "admin"); const [s] = await db().select().from(architectSessions).where(and(eq(architectSessions.id, ctx.p.id), eq(architectSessions.guildId, ctx.guildId))); if (!s) throw new ApiError(404, "Session not found"); return json(s); });
-r("POST", "architect/sessions", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, z.object({ mode: z.enum(["create", "quick", "improve", "redesign"]), prompt: z.string().min(1).max(4000).optional() })); return json(await bot(`/guilds/${ctx.guildId}/architect/sessions`, { body: { ...b, userId: ctx.userId }, timeoutMs: 180_000 })); });
-r("POST", "architect/sessions/:id/messages", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, z.object({ message: z.string().min(1).max(4000) })); return json(await bot(`/guilds/${ctx.guildId}/architect/sessions/${ctx.p.id}/messages`, { body: b, timeoutMs: 180_000 })); });
+r("POST", "architect/sessions", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, z.object({ mode: z.enum(["create", "quick", "improve", "redesign"]), prompt: z.string().min(1).max(4000).optional(), icon: z.string().max(1_500_000).refine((v) => v === "generate" || v === "keep" || /^data:image\/(png|jpe?g|gif|webp);base64,/.test(v) || /^https:\/\//.test(v), "Icon must be an image").optional() })); return json(await bot(`/guilds/${ctx.guildId}/architect/sessions`, { body: { ...b, userId: ctx.userId }, timeoutMs: 240_000 })); });
+r("POST", "architect/sessions/:id/messages", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, z.object({ message: z.string().min(1).max(4000) })); return json(await bot(`/guilds/${ctx.guildId}/architect/sessions/${ctx.p.id}/messages`, { body: b, timeoutMs: 240_000 })); });
 r("POST", "architect/sessions/:id/plan", async (ctx) => { requireLevel(ctx, "admin"); const b = await body(ctx.req, z.object({ options: z.object({ prune: z.boolean().optional(), resetPermissions: z.boolean().optional(), reorder: z.boolean().optional(), removeBots: z.boolean().optional() }) })); return json(await bot(`/guilds/${ctx.guildId}/architect/sessions/${ctx.p.id}/plan`, { body: b, timeoutMs: 60_000 })); });
 r("POST", "architect/sessions/:id/apply", async (ctx) => {
   requireLevel(ctx, "admin");
@@ -663,7 +663,7 @@ r("DELETE", "architect/templates/:id", async (ctx) => { requireLevel(ctx, "admin
 r("POST", "architect/sessions/from-template", async (ctx) => {
   requireLevel(ctx, "admin");
   const b = await body(ctx.req, z.object({ templateId: z.string() }));
-  if (builtinTemplate(b.templateId)) return json(await bot(`/guilds/${ctx.guildId}/architect/sessions`, { body: { mode: "create", prompt: `template:${b.templateId}`, userId: ctx.userId }, timeoutMs: 180_000 }));
+  if (builtinTemplate(b.templateId)) return json(await bot(`/guilds/${ctx.guildId}/architect/sessions`, { body: { mode: "create", prompt: `template:${b.templateId}`, userId: ctx.userId }, timeoutMs: 240_000 }));
   const [t] = await db().select().from(blueprints).where(eq(blueprints.id, b.templateId));
   if (!t || (t.guildId && t.guildId !== ctx.guildId)) throw new ApiError(404, "Template not found");
   return json(await bot(`/guilds/${ctx.guildId}/architect/sessions/from-blueprint`, { body: { blueprint: t.blueprint, title: t.name, userId: ctx.userId }, timeoutMs: 60_000 }));

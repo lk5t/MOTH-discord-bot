@@ -19,6 +19,10 @@ export interface Requirements {
   exclude: string[];
   emoji?: boolean;
   private: string[];
+  /** Short DM for new members, written for this server (by the AI when available). */
+  welcomeDm?: string;
+  /** Server icon: "generate", an https URL or a data:image URI (from the interview). */
+  icon?: string;
 }
 
 const ONE = String.raw`[a-z0-9][\w'&+-]*`;
@@ -165,7 +169,8 @@ export function designServer(req: Requirements, opts: { serverName?: string; exi
   roles.push({ key: "member", name: a.memberRole, color: "#71717A", preset: "member" });
 
   // ── categories ──
-  const verification = !ex.has("verification") && a.features.includes("verification");
+  // Verification is always part of a MOTH server: nobody sees anything until they verify.
+  const verification = !ex.has("verification");
   const start: NonNullable<BlueprintInput["channels"]> = [];
   if (verification) start.push({ key: "verify", name: ch({ name: "verify", emoji: "✅" }), readOnly: true, topic: "Press Verify to unlock the server." });
   start.push({ key: "welcome", name: ch({ name: "welcome", emoji: "👋" }), readOnly: true }, { key: "rules", name: ch({ name: "rules", emoji: "📜" }), readOnly: true });
@@ -238,7 +243,7 @@ export function designServer(req: Requirements, opts: { serverName?: string; exi
   // ── features ──
   const rules = ["**Be respectful.** No harassment, hate speech or discrimination.", "**No spam** — including mass mentions and unsolicited ads.", "**Keep it safe for work.**", "**Use channels for their purpose.**", ...a.rules, "**Follow Discord's Terms of Service.**", "**Staff decisions are final** — appeal through a ticket, not in public."];
   const features: NonNullable<BlueprintInput["features"]> = {
-    welcome: { channel: "welcome", title: `Welcome to ${name}!`, message: a.tone === "professional" ? "Welcome {user.mention} — please read the rules and open a ticket if you need anything." : "Hey {user.mention}, welcome! You're member **#{server.members}**.\n\n📜 Read the rules\n🎭 Grab your roles\n💬 Say hi!" },
+    welcome: { channel: "welcome", title: `Welcome to ${name}!`, dm: welcomeDm(req, a, verification, ticketsOn), message: a.tone === "professional" ? "Welcome {user.mention} — please read the rules and open a ticket if you need anything." : "Hey {user.mention}, welcome! You're member **#{server.members}**.\n\n📜 Read the rules\n🎭 Grab your roles\n💬 Say hi!" },
     autoroles: verification ? [] : ["member"],
     moderation: { preset: a.tone === "professional" ? "strict" : "balanced", logChannel: ex.has("staff") ? undefined : "mod_log", modRoles: [modKey, "admin"], appealsChannel: ex.has("staff") ? undefined : "appeals" },
     security: { sensitivity: "medium", logChannel: ex.has("staff") ? undefined : "security_log", alertRoles: [modKey, "admin"] },
@@ -261,6 +266,7 @@ export function designServer(req: Requirements, opts: { serverName?: string; exi
     name, description: `${a.label}${req.topics.length ? ` · ${req.topics.join(", ")}` : ""}`,
     theme: { primaryColor: a.color, namingStyle: useEmoji ? "emoji┃name" : "plain", tone: a.tone },
     verificationLevel: verification ? "medium" : "low", roles, categories, features,
+    identity: { name: req.name, icon: req.icon === "keep" ? undefined : req.icon ?? "generate" },
   } satisfies BlueprintInput);
   const checks = checkRequirements(blueprint, req);
   return { blueprint, archetype: a, requirements: req, checks, reply: describeDesign(blueprint, a, checks, panels.flatMap((p) => p.tickets.map((t) => t.label))) };
@@ -316,6 +322,8 @@ export function mergeRequirements(base: Requirements, more: Partial<Requirements
     exclude: [...new Set([...base.exclude, ...(more.exclude ?? [])])],
     emoji: base.emoji ?? more.emoji,
     private: uniq([...base.private, ...(more.private ?? [])], n),
+    welcomeDm: more.welcomeDm?.trim() || base.welcomeDm,
+    icon: more.icon ?? base.icon,
   };
 }
 
@@ -324,4 +332,30 @@ export function designFromRequest(request: string, opts: { serverName?: string; 
   const req = extractRequirements(request);
   if (opts.existingNames?.length && !ARCHETYPES.some((x) => x.key === req.archetype && x.match.some((re) => re.test(request)))) req.archetype = detectArchetype(`${request} ${opts.existingNames.join(" ")}`).key;
   return designServer(req, opts);
+}
+
+/** A short, friendly first DM — the AI's version if it wrote one, otherwise one that fits the kind of server. */
+export function welcomeDm(req: Pick<Requirements, "welcomeDm">, a: Pick<Archetype, "key" | "label" | "tone">, verification: boolean, tickets: boolean): string {
+  const next = verification ? "Press **Verify** in #verify to unlock everything." : "Start with #rules, then say hi!";
+  if (req.welcomeDm && req.welcomeDm.length >= 20) {
+    const body = req.welcomeDm.replace(/\s+$/, "").slice(0, 400);
+    return /verify/i.test(body) || !verification ? body : `${body}\n\n${next}`;
+  }
+  const about: Record<string, string> = {
+    shop: "Browse the store, and if anything goes wrong with an order our team is a ticket away.",
+    minecraft: "Grab the server IP from the info channels and come build with us.",
+    fivem: "Read the city rules before you jump in — and have fun out there.",
+    esports: "Follow the team, catch the match schedule and cheer us on.",
+    crypto: "Stay safe: staff will never DM you first or ask for your wallet keys.",
+    saas: "Find docs, updates and help from the team and community here.",
+    agency: "Questions about a project? Our team is a ticket away.",
+    art: "Share your work, get feedback and find commissions.",
+    music: "Share your tracks, get feedback and find people to make music with.",
+    creator: "Catch every upload and stream, and hang out with the community.",
+    developer: "Share projects, ask questions and help each other out.",
+    education: "Find study groups, resources and people to learn with.",
+    roleplay: "Read the lore and rules, then make your character.",
+  };
+  const line = about[a.key] ?? (a.tone === "professional" ? "We're glad you're here." : "Make yourself at home!");
+  return `👋 Welcome to **{server}**, {user.name}!\n${line}${tickets ? "\n\nNeed help? Open a ticket any time." : ""}\n\n${next}`;
 }

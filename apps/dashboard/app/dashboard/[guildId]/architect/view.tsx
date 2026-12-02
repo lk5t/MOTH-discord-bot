@@ -5,6 +5,7 @@ import { useGuild } from "@/components/guild";
 import { api, timeAgo, useApi, useLive } from "@/components/hooks";
 import { Button, Card, Chip, Empty, Modal, PageHead, Progress, Seg, Switch, Textarea, useConfirm, useToast, Field, Input } from "@/components/ui";
 import { I } from "@/components/icons";
+import { Interview } from "./interview";
 
 type Mode = "create" | "quick" | "improve" | "redesign";
 type Session = { id: string; mode: Mode; title: string | null; status: string; messages: { role: "user" | "assistant"; content: string; at: string }[]; blueprint: Blueprint | null; plan: ArchitectPlan | null; analysis: ServerAnalysis | null; result: { completed: string[]; errors: { description: string; error: string }[]; skipped: string[] } | null; backupId: string | null; updatedAt: string };
@@ -34,6 +35,10 @@ export function ArchitectView() {
   const [opts, setOpts] = useState({ prune: false, resetPermissions: false, reorder: true, removeBots: false, cleanMessages: true });
   const [progress, setProgress] = useState<{ done: number; total: number; description: string } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [freeform, setFreeform] = useState(false);
+  const meQ = useApi<{ guilds: { id: string; name: string }[] }>("/api/me");
+  const guildName = meQ.data?.guilds.find((g) => g.id === guildId)?.name ?? "";
+  const guided = !session && !freeform && (mode === "create" || mode === "redesign");
   const sessions = useApi<SessionRow[]>(`/api/guilds/${guildId}/architect/sessions`);
   const templates = useApi<{ builtin: Template[]; saved: (Template & { createdAt: string })[] }>(`/api/guilds/${guildId}/architect/templates`);
   const chatRef = useRef<HTMLDivElement>(null);
@@ -56,13 +61,13 @@ export function ArchitectView() {
     }
   });
 
-  async function send(text = input) {
+  async function send(text = input, icon?: string) {
     if (!text.trim() || busy) return;
     setBusy(true); setInput("");
     try {
       const s = session && session.status === "drafting"
         ? await api<Session>(`/api/guilds/${guildId}/architect/sessions/${session.id}/messages`, { body: { message: text } })
-        : await api<Session>(`/api/guilds/${guildId}/architect/sessions`, { body: { mode, prompt: text } });
+        : await api<Session>(`/api/guilds/${guildId}/architect/sessions`, { body: { mode, prompt: text, icon } });
       setSession(s); void sessions.reload();
     } catch (e) { toast((e as Error).message, true); setInput(text); }
     finally { setBusy(false); }
@@ -120,7 +125,7 @@ export function ArchitectView() {
   return (
     <>
       <PageHead title="Architect" description="Design, improve and redesign your server with AI. Every change is previewed, approved and reversible."
-        actions={<>{session && <Button onClick={() => { setSession(null); setInput(""); }} icon={<I.plus />}>New session</Button>}{session?.blueprint && <Button onClick={() => setSaveOpen(true)} icon={<I.download />}>Save as template</Button>}</>} />
+        actions={<>{session && <Button onClick={() => { setSession(null); setInput(""); setFreeform(false); }} icon={<I.plus />}>New session</Button>}{session?.blueprint && <Button onClick={() => setSaveOpen(true)} icon={<I.download />}>Save as template</Button>}</>} />
       <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1.05fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="stack" style={{ gap: 16 }}>
           <Card accent>
@@ -129,6 +134,7 @@ export function ArchitectView() {
               {session && <Chip tone={session.status === "applied" ? "ok" : session.status === "failed" ? "crim" : "info"}>{session.status}</Chip>}
             </div>
             <p className="muted small" style={{ marginTop: 0 }}>{modeDef.blurb}{mode === "create" && <> Create the guild in Discord yourself and invite MOTH first — Discord doesn&apos;t allow bots to create servers.</>}</p>
+            {guided ? <Interview key={mode} serverName={guildName} redesign={mode === "redesign"} busy={busy} onDone={(r) => void send(r.prompt, r.icon)} onFreeform={() => setFreeform(true)} /> : <>
             <div className="chat" ref={chatRef}>
               {!session?.messages.length && !busy && <div className="stack" style={{ gap: 8 }}>{modeDef.examples.map((ex) => <button key={ex} className="op" style={{ border: "1px dashed var(--line-2)", background: "transparent", color: "var(--text-2)", textAlign: "left", cursor: "pointer", font: "inherit" }} onClick={() => send(ex)}><I.sparkles width={16} style={{ color: "var(--crimson)", flex: "none" }} />{ex}</button>)}</div>}
               {session?.messages.map((m, i) => <div key={i} className={`msg ${m.role}`}><Md text={m.content.replace(/^template:(\w+)$/, "Use the $1 template")} /></div>)}
@@ -140,6 +146,8 @@ export function ArchitectView() {
                 <Button variant="primary" onClick={() => send()} loading={busy} icon={<I.send />} style={{ height: 56 }}>Send</Button>
               </div>
             )}
+            {!session && (mode === "create" || mode === "redesign") && <button type="button" className="small mt" onClick={() => setFreeform(false)} style={{ background: "none", border: 0, color: "var(--text-2)", cursor: "pointer" }}>← Answer a few questions instead</button>}
+            </>}
           </Card>
           {!session && mode === "create" && (
             <Card title="Blueprints" subtitle="Start from a reusable template, then refine it conversationally">

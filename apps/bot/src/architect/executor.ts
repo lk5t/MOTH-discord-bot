@@ -4,7 +4,7 @@ import {
 } from "discord.js";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  automations, getDb, getGuildConfigWithVersion, publishEvent, roleMenus, ticketPanels, updateGuildConfig,
+  automations, getDb, getGuildConfig, getGuildConfigWithVersion, publishEvent, roleMenus, ticketPanels, updateGuildConfig,
   type ArchitectPlan, type PlanOp, type PlannedOverwrite, type GuildSnapshot, type SnapshotChannel, type TicketCategoryDef,
 } from "@moth/core";
 import { publishPanel } from "../modules/tickets.js";
@@ -12,6 +12,8 @@ import { architectBusy } from "../modules/autopilot.js";
 import { idCmp, layoutPositions, type LayoutChannel } from "@moth/core";
 import { publishRoleMenu } from "../modules/roleMenus.js";
 import { publishVerification } from "../modules/welcome.js";
+import { serverIcon } from "../modules/cards.js";
+import { safeFetch } from "../lib/http.js";
 import { invalidateAutomations } from "../modules/automation.js";
 import { toApiEmbed } from "../lib/embeds.js";
 import { log } from "../context.js";
@@ -28,6 +30,8 @@ export interface ApplyResult {
   /** MOTH's own earlier messages that were cleaned up. */
   cleanedMessages?: number;
   messages: { channelId: string; messageId: string }[];
+  /** Server name/icon before the Architect changed them (for rollback). */
+  identityBefore?: { name: string; iconUrl: string | null };
   moth: { ticketPanels: string[]; roleMenus: string[]; automations: string[] };
   configBefore: unknown | null;
   refs: Record<string, string>;
@@ -139,6 +143,12 @@ async function executePlanInner(guild: Guild, plan: ArchitectPlan, opts: { exclu
       case "guild.update":
         await guild.setVerificationLevel(op.verificationLevel, "MOTH Architect");
         return;
+      case "guild.identity": {
+        res.identityBefore ??= { name: guild.name, iconUrl: guild.iconURL({ extension: "png", size: 1024 }) };
+        if (op.name) await guild.setName(op.name, "MOTH Architect (approved)");
+        if (op.icon) await guild.setIcon(await iconImage(guild, op.icon, op.color), "MOTH Architect (approved)");
+        return;
+      }
       case "role.create": {
         const role = await guild.roles.create({ name: op.data.name, color: op.data.color, hoist: op.data.hoist, mentionable: op.data.mentionable, permissions: validPerms(op.data.permissions, me.permissions), reason: "MOTH Architect" });
         refs[op.ref] = role.id; res.created.push({ kind: "role", id: role.id });
@@ -345,6 +355,11 @@ export async function rollbackPlan(guild: Guild, result: ApplyResult, backup: Gu
     }
   }
   if (result.removedBots?.length) errors.push(`Removed bots can't be re-added automatically — re-invite them: ${result.removedBots.map((b) => b.name).join(", ")}`);
+  if (result.identityBefore) {
+    const before = result.identityBefore;
+    if (before.name !== guild.name) await attempt("server name", () => guild.setName(before.name, "MOTH Architect rollback"));
+    await attempt("server icon", async () => guild.setIcon(before.iconUrl ? Buffer.from(await (await fetch(before.iconUrl)).arrayBuffer()) : null, "MOTH Architect rollback"));
+  }
   if (backup.verificationLevel !== guild.verificationLevel) await attempt("verification level", () => guild.setVerificationLevel(backup.verificationLevel, "MOTH Architect rollback"));
   await publishEvent("guild.updated", guild.id, { rollback: true });
   return { restored, errors };
@@ -382,4 +397,20 @@ export async function executePlan(guild: Guild, plan: ArchitectPlan, opts: Param
   architectBusy.add(guild.id);
   try { return await executePlanInner(guild, plan, opts); }
   finally { architectBusy.delete(guild.id); }
+}
+
+/** Turns an identity icon choice into image data: generated, a data: URI, or a downloaded https image. */
+async function iconImage(guild: Guild, icon: string, color?: string): Promise<Buffer> {
+  if (icon === "generate") {
+    const cfg = await getGuildConfig(guild.id);
+    const accent = /^#[0-9a-f]{6}$/i.test(cfg.general.accentColor) && cfg.general.accentColor.toUpperCase() !== "#DC143C" ? cfg.general.accentColor : color && /^#?[0-9a-f]{6}$/i.test(color) ? `#${color.replace("#", "")}` : "#DC143C";
+    return serverIcon(guild.name, accent);
+  }
+  const data = icon.match(/^data:image\/(png|jpe?g|gif|webp);base64,(.+)$/i);
+  if (data) return Buffer.from(data[2], "base64");
+  if (!/^https:\/\//.test(icon)) throw new Error("Icon must be an image upload or an https link");
+  const r = await safeFetch(icon, { maxBytes: 8_000_000, accept: "image/*" });
+  if (r.status !== 200) throw new Error(`Couldn't download the icon (${r.status})`);
+  const res = await fetch(r.url, { signal: AbortSignal.timeout(15_000) });
+  return Buffer.from(await res.arrayBuffer());
 }

@@ -389,6 +389,13 @@ fi
 DASH_URL="$(get_env DASHBOARD_URL)"
 CORES=$(nproc 2>/dev/null || echo 2)
 # Local AI gets half the CPU cores and at most ~60% of RAM so the server stays responsive.
+# The Architect gets a bigger, smarter model for designing servers when there's room for it
+# (it's loaded only while designing; the everyday model handles chat and tickets).
+if [[ "$(get_env MOTH_LOCAL_AI)" == 1 ]]; then
+  arch_disk=$(df -Pk "$MOTH_DIR" 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')
+  if [[ "$RAM_MB" -ge 9500 && "${arch_disk:-0}" -ge 10 && "$(get_env AI_MODEL)" != "qwen2.5:7b" ]]; then set_env AI_ARCHITECT_MODEL "qwen2.5:7b"
+  else set_env AI_ARCHITECT_MODEL ""; fi
+fi
 set_env OLLAMA_CPUS "$(( CORES >= 4 ? CORES / 2 : 1 ))"
 set_env OLLAMA_MEMORY "$(( RAM_MB * 60 / 100 > 2048 ? RAM_MB * 60 / 100 : 2048 ))m"
 PROFILES=""; [[ -n "$DOMAIN" ]] && PROFILES="https"
@@ -510,6 +517,12 @@ if [[ $NO_START == 1 ]]; then warn "--no-start given; run 'moth start' when read
     if docker compose exec -T ollama ollama pull "$M" >>"$LOG_FILE" 2>&1; then ok "Local AI model ${M} ready"
       [[ -n "$OLD_LOCAL_MODEL" && "$OLD_LOCAL_MODEL" != "$M" ]] && { run docker compose exec -T ollama ollama rm "$OLD_LOCAL_MODEL" || true; }
     else warn "Model download failed — retry later with: moth ai local ${M}"; fi
+    AM="$(get_env AI_ARCHITECT_MODEL)"
+    if [[ -n "$AM" ]]; then
+      # Big download — fetch it in the background; the Architect switches to it once it's there.
+      nohup docker compose exec -T ollama ollama pull "$AM" >>"$LOG_FILE" 2>&1 </dev/null &
+      ok "Downloading the Architect's design model ${AM} in the background"
+    fi
   fi
 fi
 

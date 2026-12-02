@@ -14,10 +14,15 @@ type Themable = { id: string; name: string; iconURL(): string | null };
 const themes = new Map<string, { accent: number; brand: boolean }>();
 
 /** Loads (or reloads after a config change) a server's theme into the sync cache. */
-export async function primeTheme(guildId: string) {
+export async function primeTheme(guildId: string): Promise<{ before: number | undefined; after: number }> {
+  const before = themes.get(guildId)?.accent;
   const cfg = await getGuildConfig(guildId).catch(() => null);
-  themes.set(guildId, { accent: hexToInt(cfg?.general.accentColor) ?? BRAND.crimson, brand: cfg?.general.brandFooter ?? true });
+  const after = hexToInt(cfg?.general.accentColor) ?? BRAND.crimson;
+  themes.set(guildId, { accent: after, brand: cfg?.general.brandFooter ?? true });
+  return { before, after };
 }
+/** True for MOTH's own colours (and a previous accent), which follow the server's accent. */
+export const followsAccent = (c: number | null | undefined, previous?: number) => c == null || SYSTEM_COLOURS.has(c) || c === previous;
 function themeOf(guild: Themable) {
   const t = themes.get(guild.id);
   if (!t) { void primeTheme(guild.id); return { accent: BRAND.crimson }; }

@@ -40,6 +40,7 @@ interface OpBase { id: string; description: string; destructive: boolean }
 
 export type PlanOp = OpBase & (
   | { kind: "guild.update"; verificationLevel: number }
+  | { kind: "guild.identity"; name?: string; icon?: string; color?: string }
   | { kind: "role.create"; ref: string; data: { name: string; color?: number; hoist: boolean; mentionable: boolean; permissions: PermissionName[] } }
   | { kind: "role.update"; ref: string; roleId: string; data: { name?: string; color?: number; hoist?: boolean; mentionable?: boolean; permissions?: PermissionName[] } }
   | { kind: "role.delete"; roleId: string; name: string }
@@ -300,6 +301,10 @@ class Planner {
       if (lvl !== snap.verificationLevel) this.push({ kind: "guild.update", verificationLevel: lvl, destructive: false, description: `Set server verification level to ${bp.verificationLevel.replace("_", " ")}` });
     }
 
+    // Server name and icon: only ever applied when you tick them.
+    if (bp.identity?.name && bp.identity.name.trim() !== snap.name) this.push({ kind: "guild.identity", name: bp.identity.name.trim(), destructive: true, description: `Rename the server to “${bp.identity.name.trim()}”` });
+    if (bp.identity?.icon) this.push({ kind: "guild.identity", icon: bp.identity.icon, color: bp.theme?.primaryColor, destructive: true, description: bp.identity.icon === "generate" ? "Give the server a new icon (made in your accent colour)" : "Set the server icon to the image you chose" });
+
     // Register keys first so cross references work regardless of order.
     for (const r of bp.roles) { const ref = `role:${r.key}`; this.roleKeys.set(r.key, ref); this.roleKeys.set(normaliseName(r.name), ref); }
     const allChannels: { c: BlueprintChannel; cat: BlueprintCategory | null }[] = [
@@ -474,7 +479,7 @@ class Planner {
     if (f.welcome) {
       const c = ch(f.welcome.channel);
       if (c) {
-        set("welcome", { enabled: true, channelId: wrap(c), message: { embed: { title: f.welcome.title ?? "Welcome to {server}!", description: f.welcome.message, color, thumbnail: "{user.avatar}" } }, ...(f.welcome.dm ? { dm: { enabled: true, message: { content: f.welcome.dm } } } : {}) });
+        set("welcome", { enabled: true, channelId: wrap(c), message: { embed: { title: f.welcome.title ?? "Welcome to {server}!", description: f.welcome.message, color, thumbnail: "{user.avatar}" } }, ...(f.welcome.dm ? { dm: { enabled: true, message: { embed: { description: f.welcome.dm, color } } } } : {}) });
         described.push("welcome messages");
       }
     }

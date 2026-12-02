@@ -56,7 +56,7 @@ export const guildConfigSchema = z.object({
     message: messageTemplateSchema.prefault({
       embed: { title: "Welcome to {server}!", description: "Hey {user.mention}, you're member **#{server.members}**. Make yourself at home.", color: "#DC143C" },
     }),
-    dm: z.object({ enabled: z.boolean().default(false), message: messageTemplateSchema.prefault({ content: "Welcome to {server}, {user.name}!" }) }).prefault({}),
+    dm: z.object({ enabled: z.boolean().default(false), message: messageTemplateSchema.prefault({ embed: { description: "👋 Welcome to **{server}**, {user.name}! Glad you're here — start with the rules, and open a ticket if you ever need help." } }) }).prefault({}),
   }).prefault({}),
 
   goodbye: z.object({

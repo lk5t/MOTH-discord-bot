@@ -120,6 +120,12 @@ export const blueprintSchema = z.object({
     tagline: z.string().max(200).optional(),
   }).optional(),
   verificationLevel: z.enum(["none", "low", "medium", "high", "very_high"]).optional(),
+  /** Server name / icon changes — always shown as separate steps you must tick to apply. */
+  identity: z.object({
+    name: z.string().min(2).max(100).optional(),
+    /** "generate" = a clean icon in the accent colour; or an https URL / data:image URI. */
+    icon: z.string().max(1_500_000).optional(),
+  }).optional(),
   /** Listed highest → lowest in the hierarchy. */
   roles: z.array(blueprintRoleSchema).default([]),
   /** Channels not inside any category. */

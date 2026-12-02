@@ -3,7 +3,7 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import {
   analyzeServer, architectSessions, blueprintFromBrief, blueprintFromEditBrief, compactOutline, architectSystemPrompt, architectTurnSchema, blueprintSchema, buildPlan, builtinTemplate, channelActivity, configBackups,
   describeSnapshot, designFromPrompt, designWithAI, organiseBlueprint, getDb, getGuildConfig, improveTurnSchema, inferIntent, composeBlueprint, logChange, looksFresh, publishEvent,
-  recordAIUsage, resolveAIClient, normaliseName,
+  recordAIUsage, resolveAIClient, resolveArchitectAI, normaliseName,
   type ArchitectMode, type ArchitectPlan, type Blueprint, type BlueprintInput, type ChatMessage, type GuildSnapshot, type ServerAnalysis,
 } from "@moth/core";
 import { captureSnapshot, protectedChannelIds } from "../lib/snapshot.js";
@@ -102,12 +102,12 @@ function heuristicQuickEdit(prompt: string, snap: GuildSnapshot): { blueprint: B
 }
 
 /** Runs one conversational turn: AI when configured, offline heuristics otherwise. */
-export async function architectTurn(guild: Guild, session: Session, userMessage: string): Promise<Session> {
+export async function architectTurn(guild: Guild, session: Session, userMessage: string, extra: { icon?: string } = {}): Promise<Session> {
   const db = getDb();
   const cfg = await getGuildConfig(guild.id);
   const snap = await snapshotFor(guild);
   const mode = session.mode;
-  const ai = await resolveAIClient(guild.id, cfg.ai.providerId);
+  const { ai, budgetMs: aiBudget } = await resolveArchitectAI(guild.id, cfg.ai.providerId);
   const history = session.messages ?? [];
   let reply = "";
   let blueprint: Blueprint | null = session.blueprint ? blueprintSchema.parse(session.blueprint) : null;
@@ -120,7 +120,7 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
   const useAI = !!ai && !local;
   if (ai && local && mode !== "improve" && !/^template:/.test(userMessage)) {
     // Hard time budget: if the CPU model is slow, use the instant built-in designer instead.
-    const budgetMs = Number(process.env.ARCHITECT_AI_BUDGET_MS) || 30_000; // includes loading an idle model
+    const budgetMs = aiBudget; // includes loading an idle model
     const signal = AbortSignal.timeout(budgetMs);
     const started = Date.now();
     try {
@@ -150,8 +150,11 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
       reply = `Loaded the **${tpl}** template. Tell me what to change, or approve it.`;
     } else {
       const existingNames = mode === "redesign" ? snap.channels.map((c) => c.name) : undefined;
-      const budgetMs = Number(process.env.ARCHITECT_AI_BUDGET_MS) || 30_000;
-      const r = await designWithAI(ai, allPrompts, { serverName: snap.name, existingNames }, AbortSignal.timeout(budgetMs)).catch(() => designWithAI(null, allPrompts, { serverName: snap.name, existingNames }));
+      const budgetMs = aiBudget;
+      // Icon choice from the interview, kept across refinements ("keep" = leave the current icon).
+      const prev = session.blueprint as Blueprint | null;
+      const icon = extra.icon ?? (prev ? prev.identity?.icon ?? "keep" : undefined);
+      const r = await designWithAI(ai, allPrompts, { serverName: snap.name, existingNames, icon }, AbortSignal.timeout(budgetMs)).catch(() => designWithAI(null, allPrompts, { serverName: snap.name, existingNames, icon }));
       if (r.usage && ai) await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, providerKind: ai.config.kind });
       blueprint = r.blueprint; reply = r.reply;
       if (mode === "redesign") { analysis = audit; reply += "\n\nChannels that match the new layout are kept and moved, so their message history stays. Everything else is listed for removal — nothing is deleted until you approve it."; }
@@ -237,9 +240,9 @@ function mergeBlueprints(a: Blueprint, b: Blueprint): Blueprint {
   });
 }
 
-export async function createSession(guild: Guild, userId: string, mode: ArchitectMode, prompt?: string): Promise<Session> {
+export async function createSession(guild: Guild, userId: string, mode: ArchitectMode, prompt?: string, extra: { icon?: string } = {}): Promise<Session> {
   const [s] = await getDb().insert(architectSessions).values({ guildId: guild.id, userId, mode }).returning();
-  if (prompt) return architectTurn(guild, s, prompt);
+  if (prompt) return architectTurn(guild, s, prompt, extra);
   return s;
 }
 

@@ -40,3 +40,33 @@ export async function aiRequestsToday(guildId: string, userId: string): Promise<
   const [{ n }] = await getDb().select({ n: sql<number>`count(*)` }).from(aiUsage).where(and(eq(aiUsage.guildId, guildId), eq(aiUsage.userId, userId), gte(aiUsage.createdAt, since)));
   return Number(n);
 }
+
+const installed = new Map<string, { at: number; models: string[] }>();
+async function ollamaHas(baseUrl: string, model: string): Promise<boolean> {
+  const root = baseUrl.replace(/\/v1\/?$/, "").replace(/\/$/, "");
+  let c = installed.get(root);
+  if (!c || Date.now() - c.at > 5 * 60_000) {
+    const r = await fetch(`${root}/api/tags`, { signal: AbortSignal.timeout(3000) }).then((x) => x.json() as Promise<{ models?: { name: string }[] }>).catch(() => null);
+    c = { at: Date.now(), models: r?.models?.map((m) => m.name) ?? [] };
+    installed.set(root, c);
+  }
+  return c.models.some((m) => m === model || m === `${model}:latest`);
+}
+
+/**
+ * The Architect's AI. On local AI it uses the bigger design model
+ * (AI_ARCHITECT_MODEL, e.g. qwen2.5:7b) once it's downloaded — better at
+ * understanding what you asked for — and the everyday model until then.
+ */
+export async function resolveArchitectAI(guildId: string | null, providerId?: string | null): Promise<{ ai: AIClient | null; budgetMs: number }> {
+  const ai = await resolveAIClient(guildId, providerId);
+  const env = Number(process.env.ARCHITECT_AI_BUDGET_MS) || 0;
+  if (!ai) return { ai, budgetMs: env || 30_000 };
+  if (ai.config.kind !== "ollama") return { ai, budgetMs: env || 60_000 };
+  const big = process.env.AI_ARCHITECT_MODEL;
+  const base = ai.config.baseUrl || process.env.AI_BASE_URL || "http://ollama:11434/v1";
+  if (big && big !== ai.config.model && await ollamaHas(base, big)) {
+    return { ai: new AIClient({ ...ai.config, model: big, baseUrl: base }), budgetMs: env || 150_000 };
+  }
+  return { ai, budgetMs: env || 45_000 };
+}
