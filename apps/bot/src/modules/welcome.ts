@@ -59,7 +59,7 @@ export async function publishVerification(guild: Guild): Promise<string> {
   const ch = await guild.channels.fetch(cfg.verification.channelId).catch(() => null);
   if (!ch?.isTextBased() || !("send" in ch)) throw new Error("Verification channel not found");
   const payload = messagePayload(cfg.verification.message, templateContext({ guild }));
-  const msg = await ch.send({ ...payload, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify").setEmoji("✅").setStyle(ButtonStyle.Success))] });
+  const msg = await ch.send({ ...payload, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify").setEmoji("✅").setStyle(ButtonStyle.Secondary))] });
   return msg.id;
 }
 

@@ -1,6 +1,6 @@
 import { EmbedBuilder, type APIEmbed, type BaseMessageOptions, type Guild, type GuildMember, type User } from "discord.js";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { getGuildConfig, hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
+import { ARCHETYPES, getGuildConfig, hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
 
 export const BRAND = { crimson: 0xdc143c, dark: 0x111111, success: 0x22c55e, warning: 0xf59e0b, danger: 0xdc143c, info: 0x3f3f46 };
 
@@ -23,6 +23,7 @@ export async function primeTheme(guildId: string): Promise<{ before: number | un
 }
 /** True for MOTH's own colours (and a previous accent), which follow the server's accent. */
 export const followsAccent = (c: number | null | undefined, previous?: number) => c == null || SYSTEM_COLOURS.has(c) || c === previous;
+export const accentOf = (guildId: string) => themes.get(guildId)?.accent;
 function themeOf(guild: Themable) {
   const t = themes.get(guild.id);
   if (!t) { void primeTheme(guild.id); return { accent: BRAND.crimson }; }
@@ -39,7 +40,9 @@ export async function withTheme<T>(guild: Themable | null | undefined, fn: () =>
 export const accentColor = () => theme.getStore()?.accent ?? BRAND.crimson;
 
 /** MOTH's built-in colours — swapped for the server's accent on the way out. Colours owners picked themselves are kept. */
-const SYSTEM_COLOURS = new Set([BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31]);
+const SYSTEM_COLOURS = new Set([BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31,
+  // Colours older Architect designs used per kind of server (now they follow the accent too).
+  ...ARCHETYPES.map((a) => hexToInt(a.color)).filter((c): c is number => c !== undefined)]);
 const tokenGuild = new Map<string, { guildId: string; at: number }>();
 /** Remembers which server an interaction belongs to, so its replies (sent by token) get that server's colour. */
 export function rememberInteraction(token: string, guildId: string | null) {

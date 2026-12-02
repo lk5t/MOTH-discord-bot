@@ -468,7 +468,9 @@ class Planner {
 
   private planFeatures() {
     const f = this.bp.features;
-    const color = this.bp.theme?.primaryColor ?? "#DC143C";
+    // MOTH's default colour = "follow the server's accent": embeds are painted with the accent when sent,
+    // and repainted whenever it changes.
+    const color = "#DC143C";
     const patch: Record<string, Record<string, unknown>> = {};
     const set = (section: string, value: Record<string, unknown>) => { patch[section] = { ...(patch[section] ?? {}), ...value }; };
     const ch = (n?: string) => (n ? this.channelRef(n) : null);

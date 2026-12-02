@@ -1,5 +1,5 @@
 import { AuditLogEvent, Client, Events, GatewayIntentBits, Options, Partials, type Guild } from "discord.js";
-import { installAccentEverywhere, primeTheme, runThemed } from "./lib/embeds.js";
+import { accentOf, installAccentEverywhere, primeTheme, runThemed } from "./lib/embeds.js";
 import { recolourPanels } from "./modules/recolour.js";
 import { EventSubscriber, closeDb, ensureGuild, getDb, guilds, invalidateGuildConfig, runMigrations, startHeartbeat, waitForDatabase, publishEvent, memberLevels } from "@moth/core";
 import { eq, sql } from "drizzle-orm";
@@ -92,6 +92,8 @@ client.once(Events.ClientReady, async (c) => {
   await syncAllCommands(c);
   // Verification is required everywhere — set it up / re-lock anything that slipped.
   setTimeout(() => void enforceAll(c.guilds.cache.values()), 15_000).unref();
+  // Repaint anything posted in an old colour so every panel matches the accent.
+  setTimeout(() => void (async () => { for (const g of c.guilds.cache.values()) { await primeTheme(g.id); const a = accentOf(g.id); if (a !== undefined) await recolourPanels(g, undefined, a); } })(), 90_000).unref();
   await startScheduledAutomations(ids);
   analytics.start();
   startScheduler();
