@@ -15,6 +15,7 @@ import {
 } from "@moth/core";
 import { and, eq } from "drizzle-orm";
 import { env } from "../env.js";
+import { oauthStatus } from "../lib/oauthCheck.js";
 import { log, runtime } from "../context.js";
 import { captureSnapshot } from "../lib/snapshot.js";
 import { executeModAction } from "../modules/moderation.js";
@@ -174,6 +175,7 @@ route("POST", "/v1/guilds/:guildId/backed-up", async ({ guild, body }) => {
   if (member) await trackMember(member);
   return { ok: true, message: member ? `You're backed up — if ${guild.name} ever moves, you'll be brought straight back.` : `You're backed up for ${guild.name}.` };
 });
+route("GET", "/v1/oauth-check", async () => oauthStatus(runtime.client!, true), false);
 route("GET", "/v1/guilds/:guildId/member-pull", async ({ guild }) => ({ status: await pullStatus(guild.id), backups: await backupCount(guild.id) }));
 route("POST", "/v1/guilds/:guildId/member-pull", async ({ guild, body }) => startPull(guild, String(body.sourceGuildId), body.options, body.actorId ? String(body.actorId) : undefined));
 route("POST", "/v1/guilds/:guildId/member-pull/preview", async ({ guild, body }) => previewPull(guild, String(body.sourceGuildId), body.options));

@@ -2,6 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBu
 import { getGuildConfig, renderTemplate } from "@moth/core";
 import { messagePayload, templateContext, ok, fail, brandEmbed } from "../lib/embeds.js";
 import { env } from "../env.js";
+import { oauthStatus, warnOAuthBroken } from "../lib/oauthCheck.js";
 import { cardAccent, welcomeCard } from "./cards.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
@@ -85,6 +86,13 @@ export const verifyComponents: ComponentHandler = {
     if (action === "start") {
       if (cfg.verification.mode === "oauth") {
         if (cfg.verification.verifiedRoleId && i.member.roles.cache.has(cfg.verification.verifiedRoleId)) return respond(i, { embeds: [ok("You're already verified.")], ephemeral: true });
+        const oauth = await oauthStatus(i.client);
+        if (!oauth.ready) {
+          // Sign-in would fail ("Invalid OAuth2 redirect_uri") — never lock anyone out over a setup problem.
+          void warnOAuthBroken(i.guild, oauth.reason);
+          const err = await grant(i.member).catch((e) => (e as Error).message);
+          return respond(i, { embeds: [err ? fail(err) : ok("You're verified — welcome!")], ephemeral: true });
+        }
         const url = `${env.DASHBOARD_URL.replace(/\/$/, "")}/api/verify/start?guild=${i.guildId}`;
         return respond(i, {
           embeds: [brandEmbed("Verify with Discord", "Sign in with Discord to get access. You'll be asked to allow MOTH to **join servers for you** — this lets the server staff bring you back automatically if this server is ever raided, deleted or moves. MOTH can't read your messages or DMs, and you can remove access any time in Discord → Settings → Authorized Apps.")],
