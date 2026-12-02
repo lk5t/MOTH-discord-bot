@@ -373,7 +373,10 @@ else
   # Unattended auto-updates never move the port (that would break dashboard login without anyone noticing).
   [[ $PORT_EXPLICIT == 0 && -n "$CUR_PORT" && ( "$CUR_PORT" != 3000 || "${MOTH_UPDATE_AUTO:-0}" == 1 ) ]] && PORT="$CUR_PORT"
   port_busy() { ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1$"; }
-  if [[ "$PORT" != "$CUR_PORT" ]] || ! docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -q "^moth-dashboard.*:${PORT}->"; then
+  # Only look for a free port when choosing a new one. The port MOTH already uses is ours, even if
+  # something (our own container, mid-restart, or its docker-proxy) is holding it right now —
+  # moving it would silently break dashboard login and Verify with Discord.
+  if [[ "$PORT" != "$CUR_PORT" ]]; then
     tries=0; while port_busy "$PORT" && (( tries++ < 50 )); do PORT=$((PORT + 1)); done
   fi
   set_env MOTH_DOMAIN ""; set_env DASHBOARD_BIND "0.0.0.0"; set_env DASHBOARD_PORT "$PORT"
