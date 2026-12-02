@@ -42,7 +42,7 @@ function Queue() {
         <Stat label="Open" value={fmtNum(s?.open)} delta={`${fmtNum(s?.urgent)} high/urgent`} />
         <Stat label="This week" value={fmtNum(s?.week)} delta={`${fmtNum(s?.total)} all time`} />
         <Stat label="First response" value={fmtDuration(Number(s?.avgFirst ?? 0))} delta="average" />
-        <Stat label="Resolution" value={fmtDuration(Number(s?.avgResolve ?? 0))} delta="average" />
+        <Stat label="Resolution" value={fmtDuration(Number(s?.avgResolve ?? 0))} delta={s?.rated ? `average · ${s.rating}★ from ${s.rated} rating${s.rated === 1 ? "" : "s"}` : "average"} />
       </div>
       <div className="grid g3">
         <Card className="span2" title="Tickets" actions={<Select value={status} onChange={setStatus} options={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "archived", label: "Archived" }, { value: "", label: "All" }]} />}>

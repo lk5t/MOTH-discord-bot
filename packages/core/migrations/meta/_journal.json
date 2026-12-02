@@ -43,6 +43,13 @@
       "when": 1796129877368,
       "tag": "0005_member_pull",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796213882997,
+      "tag": "0006_automations",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { AuditLogEvent, Client, Events, GatewayIntentBits, Options, Partials, type Guild } from "discord.js";
-import { primeTheme, runThemed } from "./lib/embeds.js";
+import { installAccentEverywhere, primeTheme, runThemed } from "./lib/embeds.js";
 import { EventSubscriber, closeDb, ensureGuild, getDb, guilds, invalidateGuildConfig, runMigrations, startHeartbeat, waitForDatabase, publishEvent, memberLevels } from "@moth/core";
 import { eq, sql } from "drizzle-orm";
 import { env } from "./env.js";
@@ -20,6 +20,7 @@ import { trackTicketActivity } from "./modules/tickets.js";
 import { assistOnMessage } from "./modules/ticketAssistant.js";
 import { markInterruptedPulls, trackMember } from "./modules/memberBackup.js";
 import { enforceAll, scheduleGate } from "./modules/verifyGate.js";
+import { autoJoin, autoLogError, autoMemberUpdate, autoMessage, eventStarted, everyoneGuard, webhookGuard } from "./modules/auto.js";
 import { checkGhostPing, smartAnswer } from "./modules/smart.js";
 import { startScheduler, stopScheduler } from "./modules/scheduler.js";
 import { addCurrency } from "./modules/economy.js";
@@ -47,6 +48,7 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildInvites,
+    GatewayIntentBits.GuildWebhooks, GatewayIntentBits.GuildScheduledEvents,
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
   // Small caches keep memory low; anything missing is fetched on demand.
@@ -63,6 +65,7 @@ const client = new Client({
   },
   allowedMentions: { parse: ["users"] },
 });
+installAccentEverywhere(client);
 runtime.client = client;
 
 // Branding: every event handler runs with its server's accent colour + name, so all MOTH messages match the server.
@@ -122,6 +125,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
     if (await checkScam(message)) return; // scam link removed
     if (await checkMessage(message)) return; // removed by automod
+    if (await autoMessage(message).catch(() => false)) return; // removed by an automation
     if (await handleSuggestionMessage(message)) return;
     if (await handleCounting(message)) return;
     if (await handleModmailStaff(message)) return;
@@ -164,6 +168,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
   const invite = await serverLogs.resolveJoinInvite(member).catch(() => null);
   void crossServerCheck(member).catch(() => undefined);
   void checkImpersonation(member).catch(() => undefined);
+  void autoJoin(member).catch(autoLogError);
   serverLogs.logMemberJoin(member, invite);
   await onJoin(member).catch((err) => log.warn({ err }, "welcome failed"));
   await restoreRoles(member).catch(() => undefined);
@@ -182,6 +187,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
 });
 client.on(Events.GuildMemberUpdate, (oldM, newM) => {
   serverLogs.logMemberUpdate(oldM, newM);
+  void autoMemberUpdate(oldM, newM).catch(autoLogError);
   if (oldM.partial || oldM.nickname !== newM.nickname || !oldM.roles.cache.equals(newM.roles.cache)) void trackMember(newM);
   if (oldM.displayName !== newM.displayName) { void dehoist(newM); void checkImpersonation(newM).catch(() => undefined); }
   if (oldM.partial) return;
@@ -249,7 +255,9 @@ client.on(Events.ChannelUpdate, (a, b) => {
 client.on(Events.ChannelDelete, (ch) => { if ("guild" in ch && ch.guild) scheduleGate(ch.guild, "a channel was deleted", 5000); });
 client.on(Events.GuildRoleDelete, (role) => scheduleGate(role.guild, `role ${role.name} was deleted`, 5000));
 client.on(Events.GuildRoleCreate, (role) => serverLogs.logRole(role, "created"));
-client.on(Events.GuildRoleUpdate, (a, b) => serverLogs.logRoleUpdate(a, b));
+client.on(Events.GuildRoleUpdate, (a, b) => { serverLogs.logRoleUpdate(a, b); void everyoneGuard(a, b).catch(autoLogError); });
+client.on(Events.WebhooksUpdate, (ch) => void webhookGuard(ch as never).catch(autoLogError));
+client.on(Events.GuildScheduledEventUpdate, (a, b) => void eventStarted(a, b).catch(autoLogError));
 client.on(Events.InviteCreate, (inv) => serverLogs.onInviteCreate(inv));
 client.on(Events.InviteDelete, (inv) => serverLogs.onInviteDelete(inv));
 

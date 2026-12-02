@@ -457,3 +457,27 @@ test("member pull: filters, ordering and safe role mapping", async () => {
   ];
   assert.deepEqual(mapRoles(["Member", "VIP", "Moderator", "Gone"], target), ["1"]);
 });
+
+test("automation detectors", async () => {
+  const a = await import("../auto.js");
+  assert.deepEqual(a.detectSecrets("here: ghp_" + "a".repeat(36)), ["GitHub token"]);
+  assert.deepEqual(a.detectSecrets("MTA" + "x".repeat(22) + ".Gabcde." + "y".repeat(30)), ["Discord bot token"]);
+  assert.deepEqual(a.detectSecrets("normal chat about tokens"), []);
+  assert.equal(a.ipLoggerIn("lol https://grabify.link/ABC"), "grabify.link");
+  assert.equal(a.shortLinksIn("see https://bit.ly/xyz and https://example.com").length, 1);
+  assert.deepEqual(a.fixSocialLinks("https://x.com/user/status/1"), ["https://fxtwitter.com/user/status/1"]);
+  assert.deepEqual(a.fixSocialLinks("<https://x.com/user/status/1>"), []);
+  assert.equal(a.messageLinksIn("https://discord.com/channels/111111111111111111/222222222222222222/333333333333333333")[0].messageId, "333333333333333333");
+  assert.equal(a.foldName("Ädm1n"), "admin");
+  assert.ok(a.similarity(a.foldName("xXSlayerXx"), a.foldName("xXS1ayerXx")) > 0.85);
+  assert.equal(a.badName("discord.gg/free"), "contains a link");
+  assert.equal(a.badName("★☆♡✿"), "unreadable");
+  assert.equal(a.badName("Nova"), null);
+  assert.equal(a.badName("z̷̢a̵l̶g̴o̸"), "zalgo text");
+  assert.ok(a.soundsSolved("ok it works now, thanks!"));
+  assert.ok(!a.soundsSolved("it still doesn't work"));
+  assert.equal(a.priorityFor("I think my account got hacked"), "urgent");
+  assert.equal(a.priorityFor("I paid but didn't get my rank"), "high");
+  assert.equal(a.priorityFor("how do I change my nickname"), null);
+  assert.equal(a.fingerprint("JOIN   https://x.com/a/b  <@123>"), a.fingerprint("join https://x.com/c @"));
+});

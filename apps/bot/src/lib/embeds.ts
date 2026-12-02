@@ -33,6 +33,47 @@ export async function withTheme<T>(guild: Themable | null | undefined, fn: () =>
 }
 export const accentColor = () => theme.getStore()?.accent ?? BRAND.crimson;
 
+/** MOTH's built-in colours — swapped for the server's accent on the way out. Colours owners picked themselves are kept. */
+const SYSTEM_COLOURS = new Set([BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31]);
+const tokenGuild = new Map<string, { guildId: string; at: number }>();
+/** Remembers which server an interaction belongs to, so its replies (sent by token) get that server's colour. */
+export function rememberInteraction(token: string, guildId: string | null) {
+  if (!guildId) return;
+  tokenGuild.set(token, { guildId, at: Date.now() });
+  if (tokenGuild.size > 5000) for (const [k, v] of tokenGuild) if (Date.now() - v.at > 16 * 60_000) tokenGuild.delete(k);
+}
+
+/**
+ * Every message MOTH sends — replies, logs, panels, DMs, scheduled posts —
+ * passes through here and takes the server's accent colour.
+ */
+export function installAccentEverywhere(client: { rest: object; channels: { cache: Map<string, unknown> } }) {
+  const rest = client.rest as { queueRequest(r: { fullRoute: string; body?: unknown }): Promise<unknown> };
+  const original = rest.queueRequest.bind(rest);
+  rest.queueRequest = (req) => {
+    try { if (req.body && typeof req.body === "object") recolour(req.fullRoute, req.body as Record<string, unknown>, client.channels.cache); } catch { /* never block a send */ }
+    return original(req);
+  };
+}
+
+function recolour(route: string, body: Record<string, unknown>, channels: Map<string, unknown>) {
+  const lists = [body.embeds, (body.data as Record<string, unknown> | undefined)?.embeds, ((body.message as Record<string, unknown> | undefined)?.embeds)].filter(Array.isArray) as Record<string, unknown>[][];
+  if (!lists.length) return;
+  let accent = theme.getStore()?.accent;
+  if (accent === undefined) {
+    let guildId: string | undefined;
+    const ch = route.match(/^\/channels\/(\d+)/);
+    if (ch) guildId = (channels.get(ch[1]) as { guildId?: string } | undefined)?.guildId;
+    const tok = route.match(/^\/(?:interactions\/\d+|webhooks\/\d+)\/([^/]+)/);
+    if (!guildId && tok) guildId = tokenGuild.get(tok[1])?.guildId;
+    if (guildId) { const t = themes.get(guildId); if (t) accent = t.accent; else void primeTheme(guildId); }
+  }
+  if (accent === undefined) return;
+  for (const list of lists) for (const e of list) {
+    if (e && typeof e === "object" && (e.color === undefined || e.color === null || SYSTEM_COLOURS.has(e.color as number))) e.color = accent;
+  }
+}
+
 export function brandEmbed(title?: string, description?: string, color?: number): EmbedBuilder {
   const e = new EmbedBuilder().setColor(color ?? accentColor());
   const f = theme.getStore()?.footer;

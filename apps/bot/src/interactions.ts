@@ -5,11 +5,13 @@ import { handleDmAppeal } from "./modules/appeals.js";
 import { handleModmailInteraction } from "./modules/modmail.js";
 import { hasAccess } from "./lib/permissions.js";
 import { respondError } from "./lib/util.js";
-import { withTheme } from "./lib/embeds.js";
+import { rememberInteraction, withTheme } from "./lib/embeds.js";
 import { log } from "./context.js";
 import { analytics } from "./modules/analytics.js";
+import { handleRating } from "./modules/auto.js";
 
 export async function handleInteraction(i: Interaction): Promise<void> {
+  rememberInteraction(i.token, i.guildId);
   return withTheme(i.guild, () => handle(i));
 }
 
@@ -17,6 +19,7 @@ async function handle(i: Interaction): Promise<void> {
   try {
     if (await handleDmAppeal(i)) return;
     if (await handleModmailInteraction(i)) return;
+    if (await handleRating(i)) return;
     if (!i.inCachedGuild()) {
       if (i.isRepliable()) await respondError(i, "MOTH commands only work inside servers.");
       return;

@@ -185,6 +185,48 @@ export const guildConfigSchema = z.object({
     aiMaxReplies: z.number().int().min(1).max(30).default(6),
   }).prefault({}),
 
+  /** Hands-off automations — each one is a single switch. */
+  auto: z.object({
+    // Protection
+    webhookGuard: z.boolean().default(true),
+    botAddAlert: z.boolean().default(true),
+    everyoneGuard: z.boolean().default(true),
+    secretScanner: z.boolean().default(true),
+    ipLoggers: z.boolean().default(true),
+    shortLinks: z.boolean().default(true),
+    copyPasteRaid: z.boolean().default(true),
+    altDetector: z.boolean().default(true),
+    autoSlowmode: z.boolean().default(true),
+    nameCleaner: z.boolean().default(true),
+    verifyReminder: z.boolean().default(true),
+    unverifiedKick: z.boolean().default(false),
+    unverifiedKickHours: z.number().int().min(1).max(720).default(72),
+    // Chat
+    messagePreviews: z.boolean().default(true),
+    linkFixer: z.boolean().default(false),
+    crossPostCleaner: z.boolean().default(true),
+    autoPublish: z.boolean().default(true),
+    forumSolved: z.boolean().default(true),
+    afk: z.boolean().default(true),
+    eventAnnouncer: z.boolean().default(true),
+    eventChannelId: optId,
+    boostThanks: z.boolean().default(true),
+    // Support
+    staffPingGuard: z.boolean().default(true),
+    ticketSla: z.boolean().default(true),
+    ticketSlaMinutes: z.number().int().min(5).max(1440).default(30),
+    ticketAutoAssign: z.boolean().default(false),
+    ticketAutoPriority: z.boolean().default(true),
+    ticketRating: z.boolean().default(true),
+    ticketNudge: z.boolean().default(true),
+    // Housekeeping
+    weeklyReport: z.boolean().default(true),
+    reportChannelId: optId,
+    inactiveChannels: z.boolean().default(true),
+    inviteCleanup: z.boolean().default(false),
+    lonelyVoice: z.boolean().default(false),
+  }).prefault({}),
+
   /** Member backup ("join servers for you") and pulling members into a server. */
   memberBackup: z.object({
     /** Let members back themselves up from a panel even when verification isn't "Verify with Discord". */

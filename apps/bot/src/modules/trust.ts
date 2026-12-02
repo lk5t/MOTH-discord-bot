@@ -22,6 +22,7 @@ export async function refreshPhishingList() {
     if (domains.length > 1000) { phishing = new Set(domains.map((d) => d.toLowerCase())); listAt = Date.now(); log.info({ domains: phishing.size }, "phishing list loaded"); }
   } catch (err) { log.warn({ err }, "phishing list refresh failed (look-alike detection still works)"); }
 }
+export const phishingSet = () => phishing;
 export const phishingListInfo = () => ({ domains: phishing.size, updatedAt: listAt ? new Date(listAt).toISOString() : null });
 
 // ───────── Reputation ─────────

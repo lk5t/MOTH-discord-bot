@@ -158,6 +158,7 @@ r("GET", "tickets", async (ctx) => {
       week: sql<number>`count(*) filter (where created_at > now() - interval '7 days')`,
       avgFirst: sql<number>`coalesce(avg(extract(epoch from (first_response_at - created_at))) filter (where first_response_at is not null), 0)`,
       avgResolve: sql<number>`coalesce(avg(extract(epoch from (closed_at - created_at))) filter (where closed_at is not null), 0)`,
+      rating: sql<number | null>`round(avg(rating)::numeric, 1)`, rated: sql<number>`count(rating)::int`,
       urgent: sql<number>`count(*) filter (where status = 'open' and priority in ('high','urgent'))`,
     }).from(tickets).where(eq(tickets.guildId, ctx.guildId)),
     db().select({ label: tickets.categoryLabel, n: sql<number>`count(*)` }).from(tickets).where(eq(tickets.guildId, ctx.guildId)).groupBy(tickets.categoryLabel),

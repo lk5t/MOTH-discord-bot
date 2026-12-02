@@ -189,6 +189,11 @@ export const tickets = pgTable("tickets", {
   /** AI assistant state: active until staff reply, "handoff" once it asked for a human, "off" when disabled for this ticket. */
   aiState: text("ai_state").$type<"active" | "handoff" | "off">().notNull().default("active"),
   aiReplies: integer("ai_replies").notNull().default(0),
+  /** 0 = not escalated, 1 = staff pinged, 2 = admins pinged. */
+  slaStage: integer("sla_stage").notNull().default(0),
+  nudgedAt: timestamp("nudged_at", { withTimezone: true }),
+  /** 1–5 stars from the member after closing. */
+  rating: integer("rating"),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
   closedAt: timestamp("closed_at", { withTimezone: true }),

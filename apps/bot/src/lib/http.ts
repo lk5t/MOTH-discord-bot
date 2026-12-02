@@ -39,3 +39,18 @@ export async function safeFetch(input: string, opts: { maxBytes?: number; timeou
   }
   throw new Error("Too many redirects");
 }
+
+/** Follows a link's redirects (public hosts only) and returns where it ends up, without downloading the page. */
+export async function finalDestination(input: string, timeoutMs = 6000): Promise<string> {
+  let url = new URL(input);
+  const signal = AbortSignal.timeout(timeoutMs);
+  for (let hop = 0; hop < 6; hop++) {
+    await assertPublic(url);
+    const res = await fetch(url, { method: "GET", redirect: "manual", signal, headers: { "user-agent": "Mozilla/5.0 (compatible; moth-link-check)" } });
+    await res.body?.cancel().catch(() => undefined);
+    const loc = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && loc) { url = new URL(loc, url); continue; }
+    return url.href;
+  }
+  return url.href;
+}

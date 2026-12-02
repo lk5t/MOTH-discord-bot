@@ -1,6 +1,7 @@
 import { Cron } from "croner";
 import { freshenAllBackups } from "./memberBackup.js";
 import { enforceAll } from "./verifyGate.js";
+import { inviteCleanup, lonelyVoiceSweep, slowmodeSweep, ticketSweep, unverifiedSweep, weeklyReport } from "./auto.js";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { getDb, getGuildConfig, scheduledJobs, tickets, dashboardSessions } from "@moth/core";
 import { log, runtime } from "../context.js";
@@ -70,6 +71,14 @@ export function startScheduler(): void {
       for (const g of runtime.client?.guilds.cache.values() ?? []) await autoCloseInactive(g);
     })),
     new Cron("11,26,41,56 * * * *", { protect: true }, safe("verification-gate", async () => runtime.client && enforceAll(runtime.client.guilds.cache.values()))),
+    new Cron("0 */2 * * * *", { protect: true }, safe("auto-sweeps", async () => {
+      const gs = [...(runtime.client?.guilds.cache.values() ?? [])];
+      await slowmodeSweep(gs);
+      for (const g of gs) { await ticketSweep(g).catch(() => undefined); await lonelyVoiceSweep(g).catch(() => undefined); }
+    })),
+    new Cron("19,49 * * * *", { protect: true }, safe("unverified", async () => { for (const g of runtime.client?.guilds.cache.values() ?? []) await unverifiedSweep(g).catch(() => undefined); })),
+    new Cron("33 4 * * *", { protect: true }, safe("invite-cleanup", async () => { for (const g of runtime.client?.guilds.cache.values() ?? []) await inviteCleanup(g).catch(() => undefined); })),
+    new Cron("13 9 * * 1", { protect: true }, safe("weekly-report", async () => { for (const g of runtime.client?.guilds.cache.values() ?? []) await weeklyReport(g).catch((err) => log.warn({ err, guild: g.id }, "weekly report failed")); })),
     new Cron("47 2 * * *", { protect: true }, safe("member-backups", async () => freshenAllBackups([...(runtime.client?.guilds.cache.keys() ?? [])]))),
     new Cron("17 3 * * *", { protect: true }, safe("daily-backups", async () => {
       for (const g of runtime.client?.guilds.cache.values() ?? []) {

@@ -57,7 +57,7 @@ export function FeaturesView() {
               <div className="row between small" style={{ marginTop: "auto" }}>
                 <span className="faint">{busy === f.key ? (on ? "Setting up…" : "Turning off…") : f.toggle === false ? (on ? "In use" : "Not used yet") : on ? (f.hint ?? "On") : f.packs?.length ? "Sets itself up when switched on" : "Off"}</span>
                 {FEATURE_PANELS[f.key] ? <Button size="sm" variant="ghost" onClick={() => setPanel(f)}>Customise</Button>
-                  : <Link className="small" href={`/dashboard/${guildId}/${f.settings}`} style={{ color: "var(--text-2)" }}>Settings →</Link>}
+                  : f.settings !== "features" ? <Link className="small" href={`/dashboard/${guildId}/${f.settings}`} style={{ color: "var(--text-2)" }}>Settings →</Link> : null}
               </div>
             </div>;
           })}</div>

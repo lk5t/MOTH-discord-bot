@@ -3,10 +3,21 @@ import { getGuildConfig } from "@moth/core";
 import type { MessageMenu, SlashCommand } from "./types.js";
 import { brandEmbed, BRAND, fail } from "../lib/embeds.js";
 import { catchUp, languageOf, smartError, translateFor } from "../modules/smart.js";
+import { setAfk } from "../modules/auto.js";
 
 const ago = (d: Date) => `<t:${Math.floor(d.getTime() / 1000)}:R>`;
 
 export const smartCommands: SlashCommand[] = [{
+  data: new SlashCommandBuilder().setName("afk").setDescription("Away for a bit? MOTH tells anyone who pings you, and clears it when you're back").setDMPermission(false)
+    .addStringOption((o) => o.setName("reason").setDescription("e.g. at work, sleeping, back in 1h").setMaxLength(200)).toJSON(),
+  async execute(i) {
+    const cfg = await getGuildConfig(i.guildId);
+    if (!cfg.auto.afk) return void i.reply({ embeds: [fail("AFK is turned off on this server.")], ephemeral: true });
+    const reason = i.options.getString("reason") ?? "";
+    setAfk(i.guildId, i.user.id, reason);
+    await i.reply({ embeds: [brandEmbed(undefined, `💤 You're AFK${reason ? `: ${reason}` : ""}. I'll let people know if they ping you, and clear it when you next talk.`, BRAND.info)], ephemeral: true });
+  },
+}, {
   data: new SlashCommandBuilder().setName("catchup").setDescription("What did I miss here? A quick summary since your last message").setDMPermission(false).toJSON(),
   async execute(i) {
     const cfg = await getGuildConfig(i.guildId);

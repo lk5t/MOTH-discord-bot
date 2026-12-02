@@ -1,6 +1,7 @@
 import type { ComponentHandler, MessageMenu, SlashCommand } from "./types.js";
 import { smartCommands, messageMenus } from "./smart.js";
 import { pullCommands, pullComponents } from "./pull.js";
+import { autoComponents } from "../modules/auto.js";
 import { ticketAssistantComponents } from "../modules/ticketAssistant.js";
 import { moderationCommands } from "./moderation.js";
 import { ticketCommands } from "./tickets.js";
@@ -28,5 +29,5 @@ export const commandBodies = () => [...commands.map((c) => c.data), ...menus.map
 export const commandMap = new Map(commands.map((c) => [c.data.name, c]));
 export const BUILTIN_NAMES = new Set(commands.map((c) => c.data.name));
 
-export const components: ComponentHandler[] = [ticketComponents, architectComponents, verifyComponents, roleMenuComponents, giveawayComponents, pollComponents, appealReviewComponents, backupComponents, setupComponents, suggestionComponents, tempVoiceComponents, applicationComponents, coOwnerComponents, ticketAssistantComponents, pullComponents];
+export const components: ComponentHandler[] = [ticketComponents, architectComponents, verifyComponents, roleMenuComponents, giveawayComponents, pollComponents, appealReviewComponents, backupComponents, setupComponents, suggestionComponents, tempVoiceComponents, applicationComponents, coOwnerComponents, ticketAssistantComponents, pullComponents, autoComponents];
 export const componentMap = new Map(components.map((c) => [c.prefix, c]));

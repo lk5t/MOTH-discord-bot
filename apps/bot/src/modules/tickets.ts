@@ -15,6 +15,7 @@ import { respond } from "../lib/util.js";
 import { log } from "../context.js";
 import { fireAutomations } from "./automation.js";
 import { assistOnOpen, learnFromTicket } from "./ticketAssistant.js";
+import { askRating, ticketMessage, ticketOpened } from "./auto.js";
 
 const PRIORITY_EMOJI = { low: "🟢", normal: "🔵", high: "🟠", urgent: "🔴" } as const;
 type Priority = keyof typeof PRIORITY_EMOJI;
@@ -126,6 +127,7 @@ export async function openTicket(member: GuildMember, panel: Panel, cat: TicketC
   await channel.send({ content: `<@${member.id}> ${staffRoles.map((r) => `<@&${r}>`).join(" ")}`, embeds: [embed], components: ticketControls(t), allowedMentions: { users: [member.id], roles: staffRoles } });
   await publishEvent("ticket.updated", guild.id, { id: t.id, number, status: "open" });
   void fireAutomations(guild, "ticket_opened", { member, channel });
+  void ticketOpened(guild, t, staffRoles, answers.map((a) => a.answer).join("\n"), channel).catch(() => undefined);
   void assistOnOpen(channel, t, cat, answers).catch((err) => log.warn({ err }, "ticket assistant failed"));
   return channel;
 }
@@ -182,6 +184,7 @@ export async function closeTicket(actor: GuildMember, ticketId: string, reason?:
   }
   await sendLog(guild, "general", brandEmbed(`Ticket #${t.number} closed`, `By <@${actor.id}> · ${reason ?? "no reason"}`, BRAND.info));
   await publishEvent("ticket.updated", guild.id, { id: t.id, number: t.number, status: "closed" });
+  if (actor.id !== t.openerId || reason === "Solved by the support assistant") void askRating(guild, t).catch(() => undefined);
   void fireAutomations(guild, "ticket_closed", { member: actor, channel: channel ?? undefined });
 }
 
@@ -223,6 +226,7 @@ export async function trackTicketActivity(message: Message<true>): Promise<void>
   if (message.author.bot) return;
   const t = await ticketForChannel(message.channelId);
   if (!t || t.status !== "open") return;
+  void ticketMessage(message, t).catch(() => undefined);
   const set: Partial<Ticket> = { lastActivityAt: new Date() };
   if (!t.firstResponseAt && message.author.id !== t.openerId) set.firstResponseAt = new Date();
   await getDb().update(tickets).set(set).where(eq(tickets.id, t.id));
