@@ -5,9 +5,12 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
+    "prebuild": "npm run build -w @moth/core",
     "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm run build -w @moth/core",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/index.js",
+    "predev": "npm run build -w @moth/core",
     "dev": "tsx watch src/index.ts"
   },
   "dependencies": {
