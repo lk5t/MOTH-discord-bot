@@ -3,9 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "predev": "npm run build -w @moth/core",
     "dev": "next dev -p 3000",
+    "prebuild": "npm run build -w @moth/core",
     "build": "next build",
     "start": "next start -p 3000",
+    "pretypecheck": "npm run build -w @moth/core",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
