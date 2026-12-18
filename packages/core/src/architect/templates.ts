@@ -136,7 +136,7 @@ export function composeBlueprint(intent: DesignIntent): Blueprint {
   if (intent.tone !== "professional") community.push({ key: "memes", name: e("😂", "memes"), slowmode: 5 });
   if (f.has("suggestions")) community.push({ key: "suggestions", name: e("💡", "suggestions"), type: "forum", topic: "Suggest ideas for the server." });
   if (f.has("leveling") || f.has("economy")) community.push({ key: "bot_commands", name: e("🤖", "bot-commands"), topic: "Use /rank, /daily, /leaderboard here." });
-  if (f.has("ai")) community.push({ key: "ask_moth", name: e("🦋", "ask-moth"), topic: "Chat with the MOTH AI assistant." });
+  if (f.has("ai")) community.push({ key: "ask_moth", name: e("⚡", "ask-moth"), topic: "Chat with the MOTH AI assistant." });
   if (f.has("events")) community.push({ key: "events", name: e("🎉", "events"), readOnly: true, topic: "Upcoming events." });
   if (f.has("giveaways")) community.push({ key: "giveaways", name: e("🎁", "giveaways"), readOnly: true });
   if (f.has("polls")) community.push({ key: "polls", name: e("📊", "polls"), readOnly: true });
@@ -215,7 +215,7 @@ export function composeBlueprint(intent: DesignIntent): Blueprint {
   // Features
   const serverName = intent.name ?? defaultName(intent);
   const features: BlueprintInput["features"] = {
-    welcome: { channel: "welcome", title: `Welcome to ${serverName}!`, message: welcomeText(intent), dm: intent.tone === "professional" ? undefined : `Hey {user.name}! Thanks for joining **{server}**. Check out the rules and grab your roles. 🦋` },
+    welcome: { channel: "welcome", title: `Welcome to ${serverName}!`, message: welcomeText(intent), dm: intent.tone === "professional" ? undefined : `Hey {user.name}! Thanks for joining **{server}**. Check out the rules and grab your roles.` },
     goodbye: { channel: "staff_chat", message: "**{user.name}** left the server. ({server.members} members)" },
     autoroles: f.has("verification") ? [] : ["member"],
     moderation: { preset: intent.tone === "professional" ? "strict" : "balanced", logChannel: "mod_log", modRoles: ["moderator", "admin"], appealsChannel: "appeals" },

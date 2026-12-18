@@ -1,4 +1,5 @@
 import { EmbedBuilder, type APIEmbed, type BaseMessageOptions, type Guild, type GuildMember, type User } from "discord.js";
+import { serverAccent } from "./identity.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ARCHETYPES, getGuildConfig, hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
 
@@ -17,8 +18,7 @@ const themes = new Map<string, { accent: number; brand: boolean }>();
 export async function primeTheme(guildId: string): Promise<{ before: number | undefined; after: number }> {
   const before = themes.get(guildId)?.accent;
   const cfg = await getGuildConfig(guildId).catch(() => null);
-  const saved = hexToInt(cfg?.general.accentColor);
-  const after = saved == null || saved === BRAND.crimson ? BRAND.lilac : saved;
+  const after = serverAccent(guildId,cfg?.general);
   themes.set(guildId, { accent: after, brand: cfg?.general.brandFooter ?? true });
   return { before, after };
 }
@@ -27,7 +27,7 @@ export const followsAccent = (c: number | null | undefined, previous?: number) =
 export const accentOf = (guildId: string) => themes.get(guildId)?.accent;
 function themeOf(guild: Themable) {
   const t = themes.get(guild.id);
-  if (!t) { void primeTheme(guild.id); return { accent: BRAND.lilac }; }
+  if (!t) { void primeTheme(guild.id); return { accent: serverAccent(guild.id) }; }
   return { accent: t.accent, footer: t.brand ? { text: guild.name.slice(0, 2048), iconURL: guild.iconURL() ?? undefined } : undefined };
 }
 /** Runs `fn` with the server's branding (sync — used around every Discord event). */
@@ -38,7 +38,7 @@ export async function withTheme<T>(guild: Themable | null | undefined, fn: () =>
   if (guild && !themes.has(guild.id)) await primeTheme(guild.id);
   return runThemed(guild, fn);
 }
-export const accentColor = () => theme.getStore()?.accent ?? BRAND.lilac;
+export const accentColor = () => theme.getStore()?.accent ?? 0x64748b;
 
 /** MOTH's built-in colours — swapped for the server's accent on the way out. Colours owners picked themselves are kept. */
 const SYSTEM_COLOURS = new Set([BRAND.lilac, BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31,

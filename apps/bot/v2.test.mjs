@@ -53,5 +53,19 @@ test("panel images respect custom art and attachment permissions", async () => {
   assert.deepEqual(await panelArt({title:"Info"},false,"Info","Roles"),{embeds:[{title:"Info"}]});
   const panel=await panelArt({title:"Info"},true,"Info","Roles");
   assert.equal(panel.embeds[0].image.url,"attachment://"+panel.files[0].name);
-  assert.ok(panel.files[0].attachment.length>60000,"the illustrated background should be present");
+  const render=(id,name,color)=>panelArt({title:"Info"},true,"Info","Roles",{id,name},color);
+  const a=await render("128","Northside Racing",0xff693d);
+  const b=await render("462","Signal Labs",0xff693d);
+  assert.equal(a.embeds[0].color,0xff693d);
+  assert.equal(a.files[0].attachment.readUInt32BE(16),960);
+  assert.equal(a.files[0].attachment.equals(b.files[0].attachment),false);
+});
+
+test("Moth Sec uses the bundled death moth independently of Discord artwork",async()=>{
+  const {banner}=await import("./dist/modules/cards.js");
+  const render=async name=>(await banner("Verify access","Verification","#00aabb",{id:"23",name})).attachment;
+  const sec=await render("Moth Sec");
+  assert.equal(sec.equals(await render("MOTH SEC")),true);
+  assert.equal(sec.equals(await render("Signal Labs")),false);
+  assert.equal(sec.readUInt32BE(20),220);
 });

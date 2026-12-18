@@ -11,7 +11,7 @@ function instructions(input: string) {
     quoted.push(straight ?? curly);
     return `\u0001${quoted.length - 1}\u0002`;
   });
-  const parts = masked.split(/[;\n]+|(?:,\s*(?:and\s+)?|\s+(?:and\s+)?then\s+|\s+and\s+|\.\s+)(?=(?:add|create|build|make|set|move|rename|limit|put)\b)/i)
+  const parts = masked.split(/[;\n]+|(?:,\s*(?:and\s+)?|\s+(?:and\s+)?then\s+|\s+and\s+|\.\s+)(?=(?:add|create|build|make|set|move|rename|limit|put|organi[sz]e|sort|order)\b)/i)
     .map(s => s.trim().replace(/\.$/, "")).filter(Boolean);
   function value(raw: string) {
     return raw.replace(/\u0001(\d+)\u0002/g, (_, n) => quoted[Number(n)] ?? "").trim();
@@ -67,7 +67,54 @@ export function editDraft(input: string, previous: Blueprint | null, snap: Pick<
   }
   function run(line: string): string | null {
     const s = line.replace(/^(?:also|please)\s+/i,"").replace(/^(?:add|build|make|create)\s+(?:(?:a|an|the|new)\s+)*/i,"add ");
-    let m = s.match(/^(?:rename|set|name) (?:the )?server(?: name)?(?: to)? (.+)$/i);
+    if (/^(?:re)?(?:organi[sz]e|sort|order|arrange|tidy(?: up)?) (?:my |the |this |all )?(?:everything|server|layout|channels|categories|categories and channels|channels and categories)(?: and (?:organi[sz]e |sort |set up )?notifications)?$/i.test(line)) {
+      bp.organiseAll = true;
+      if (/notifications$/i.test(line)) bp.notifications="mentions";
+      return "Sort categories and channels in place" + (bp.notifications==="mentions" ? " · mentions only" : "");
+    }
+    let m = line.match(/^(?:set |make )?(?:the |server |default )*(?:notifications?|pings?) (?:to )?(only mentions|mentions?[- ]only|mentions|all messages|all)$/i);
+    if (m) {
+      bp.notifications = /^all/i.test(m[1]) ? "all" : "mentions";
+      return bp.notifications==="all" ? "Default notifications · all messages" : "Default notifications · mentions only";
+    }
+    m = line.match(/^(?:add|create|set up|make) (?:opt[- ]in )?(?:notifications?|ping) roles? (?:for |called )?(.+)$/i);
+    if (m) {
+      const names=m[1].split(/\s*(?:,\s*(?:and\s+)?|\s+and\s+)\s*/i).map(value);
+      if(names.length>25 || names.some(n=>!normaliseName(n) || n.length>60))
+        throw new RequestError("Choose 1–25 notification topics, each up to 60 characters.");
+      const options = [...new Map(names.map(n=>[normaliseName(n),n])).values()].map(label=>{
+        const name=`${label} Ping`;
+        const key=`notify_${normaliseName(label).slice(0,46)}`;
+        const role=unique(bp.roles.filter(r=>r.key===key || same(r.name,name)),name);
+        const live=unique(snap.roles.filter(r=>same(r.name,name)),name);
+        if (live && (live.managed || live.everyone || live.permissions!=="0" || snap.channels.some(c=>c.overwrites.some(o=>o.id===live.id && o.allow!=="0"))) ||
+            role && (role.preset!=="cosmetic" || role.permissions?.length || !same(role.name,name)))
+          throw new RequestError(`${name} conflicts with an existing role. Pick a different notification topic.`);
+        if (!role) bp.roles.push({name,key,preset:"cosmetic",mentionable:false});
+        return {role:role?.key ?? key,label};
+      });
+      let target = locate("notifications")?.channel;
+      if (!target) {
+        const live=unique(snap.channels.filter(c=>c.type!=="category" && same(c.name,"notifications")),"notifications");
+        if (live) target=current(live.name).channel;
+        else {
+          target={name:"notifications",type:"text",readOnly:true,topic:"Choose the alerts you want to receive."};
+          const start=bp.categories.find(c=>same(c.name,"Start Here")) ?? category("Start Here");
+          start.channels.push(target);
+        }
+      }
+      if (target.type!=="text") throw new RequestError("The notifications channel must be a text channel.");
+      const menus=bp.features.roleMenus ??= [];
+      const menuName="Notification preferences";
+      const menu = menus.find(t=>t.name===menuName);
+      const combined=[...new Map([...(menu?.options ?? []),...options].map(o=>[o.role,o])).values()];
+      if(combined.length>25) throw new RequestError("Use up to 25 notification topics per menu.");
+      const next = {name:menuName,channel:target.key ?? target.name,style:combined.length>5?"select" as const:"buttons" as const,mode:"toggle" as const,
+        title:"Notification preferences",description:combined.length>5?"Select all topics you want alerts for. Omit a topic to unsubscribe.":"Pick the alerts you want. Press a button again to unsubscribe.",options:combined};
+      if(menu) Object.assign(menu,next); else menus.push(next);
+      return `Opt-in alerts · ${names.join(", ")}`;
+    }
+    m = s.match(/^(?:rename|set|name) (?:the )?server(?: name)?(?: to)? (.+)$/i);
     if (m) {
       const name = value(m[1]);
       bp.identity = {...bp.identity,name};

@@ -9,9 +9,10 @@ import {
 } from "@moth/core";
 import { publishPanel } from "../modules/tickets.js";
 import { architectBusy } from "../modules/autopilot.js";
-import { idCmp, layoutPositions, type LayoutChannel } from "@moth/core";
-import { publishRoleMenu } from "../modules/roleMenus.js";
+import { displayOrder, idCmp, layoutPositions, type LayoutChannel } from "@moth/core";
+import { publishRoleMenu, safeNotificationRole } from "../modules/roleMenus.js";
 import { publishVerification } from "../modules/welcome.js";
+import { serverAccent, hex } from "../lib/identity.js";
 import { serverIcon } from "../modules/cards.js";
 import { safeFetch } from "../lib/http.js";
 import { invalidateAutomations } from "../modules/automation.js";
@@ -31,6 +32,8 @@ export interface ApplyResult {
   cleanedMessages?: number;
   messages: { channelId: string; messageId: string }[];
   /** Server name/icon before the Architect changed them (for rollback). */
+  notificationsBefore?: Guild["defaultMessageNotifications"];
+  layoutChanged?: boolean;
   identityBefore?: { name: string; iconUrl: string | null };
   moth: { ticketPanels: string[]; roleMenus: string[]; automations: string[] };
   configBefore: unknown | null;
@@ -53,6 +56,10 @@ async function executePlanInner(guild: Guild, plan: ArchitectPlan, opts: { exclu
   const refs: Record<string, string> = { ...plan.refs };
   const exclude = new Set(opts.excludeOpIds ?? []);
   const approved = new Set(opts.approveDestructive ?? []);
+  if (plan.ops.some(o=>o.kind==="rolemenu.create" && o.menu.name==="Notification preferences" && !opts.excludeOpIds?.includes(o.id))) {
+    const [existing]=await getDb().select({id:roleMenus.id}).from(roleMenus).where(and(eq(roleMenus.guildId,guild.id),eq(roleMenus.name,"Notification preferences")));
+    if (existing) throw new Error("Notification preferences already exists. Edit the existing menu under Role Menus.");
+  }
   const res: ApplyResult = { completed: [], skipped: [], errors: [], created: [], updated: [], deleted: [], messages: [], moth: { ticketPanels: [], roleMenus: [], automations: [] }, configBefore: null, refs };
   const community = guild.features.includes(GuildFeature.Community);
   res.removedBots = []; res.cleanedMessages = 0;
@@ -140,6 +147,12 @@ async function executePlanInner(guild: Guild, plan: ArchitectPlan, opts: { exclu
 
   async function runOp(op: PlanOp): Promise<void> {
     switch (op.kind) {
+      case "notifications.update": {
+        const before = guild.defaultMessageNotifications;
+        await guild.setDefaultMessageNotifications(op.value, "MOTH Architect");
+        res.notificationsBefore = before;
+        return;
+      }
       case "guild.update":
         await guild.setVerificationLevel(op.verificationLevel, "MOTH Architect");
         return;
@@ -237,7 +250,11 @@ async function executePlanInner(guild: Guild, plan: ArchitectPlan, opts: { exclu
         return;
       }
       case "channels.reorder": {
-        const order = op.order.map((o) => ({ id: resolve(o.ref), parent: o.parent ? resolve(o.parent) : null })).filter((o): o is { id: string; parent: string | null } => !!o.id);
+        const order = op.order.flatMap(o => {
+          const id=resolve(o.ref), parent=o.parent ? resolve(o.parent) : null;
+          return id && (!o.parent || parent) ? [{id,parent}] : [];
+        });
+        res.layoutChanged = true;
         await applyLayout(guild, order);
         return;
       }
@@ -285,8 +302,13 @@ async function executePlanInner(guild: Guild, plan: ArchitectPlan, opts: { exclu
         const channelId = resolve(m.channel);
         if (!channelId) throw new Error("Role menu channel not found");
         const options = m.options.map((o) => ({ roleId: resolve(o.role), label: o.label, emoji: o.emoji, description: o.description })).filter((o): o is typeof o & { roleId: string } => !!o.roleId);
-        await cleanChannel(channelId);
-        await getDb().delete(roleMenus).where(and(eq(roleMenus.guildId, guild.id), eq(roleMenus.name, m.name)));
+        if (m.name==="Notification preferences") {
+          if (!options.length || options.length!==m.options.length || options.some(o=>!safeNotificationRole(guild,o.roleId)))
+            throw new Error("Notification roles must be editable and grant no server or channel permissions.");
+        } else {
+          await cleanChannel(channelId);
+          await getDb().delete(roleMenus).where(and(eq(roleMenus.guildId, guild.id), eq(roleMenus.name, m.name)));
+        }
         const [row] = await getDb().insert(roleMenus).values({ guildId: guild.id, name: m.name, channelId, style: m.style, mode: m.mode, embed: { title: m.title, description: m.description }, options }).returning();
         res.moth.roleMenus.push(row.id);
         const pub = await publishRoleMenu(guild, row.id);
@@ -354,6 +376,15 @@ export async function rollbackPlan(guild: Guild, result: ApplyResult, backup: Gu
       if (snap && ch) await attempt(`restore #${snap.name}`, () => ch.edit({ name: snap.name, ...(snap.type === "category" ? {} : { parent: snap.parentId ? idMap.get(snap.parentId) ?? snap.parentId : null, lockPermissions: false }), ...(["text", "announcement", "forum"].includes(snap.type) ? { topic: snap.topic ?? "", rateLimitPerUser: snap.rateLimitPerUser ?? 0, nsfw: !!snap.nsfw } : {}), permissionOverwrites: mapOw(snap), reason: "MOTH Architect rollback" } as never));
     }
   }
+  if (result.notificationsBefore !== undefined) {
+    await attempt("notification defaults",()=>guild.setDefaultMessageNotifications(result.notificationsBefore!, "MOTH Architect rollback"));
+  }
+  if (result.layoutChanged) {
+    const original = [...backup.channels].sort((a,b)=>a.position-b.position || idCmp(a.id,b.id));
+    await attempt("channel order",()=>applyLayout(guild,original.map(c=>({
+      id:idMap.get(c.id) ?? c.id, parent:c.parentId ? idMap.get(c.parentId) ?? c.parentId : null,
+    }))));
+  }
   if (result.removedBots?.length) errors.push(`Removed bots can't be re-added automatically — re-invite them: ${result.removedBots.map((b) => b.name).join(", ")}`);
   if (result.identityBefore) {
     const before = result.identityBefore;
@@ -381,14 +412,23 @@ export async function applyLayout(guild: Guild, order: { id: string; parent: str
     const kind = (c: GuildChannel): LayoutChannel["kind"] => (c.type === ChannelType.GuildCategory ? "category" : c.type === ChannelType.GuildVoice || c.type === ChannelType.GuildStageVoice ? "voice" : "text");
     const layout: LayoutChannel[] = all.map((c) => ({ id: c.id, kind: kind(c), parentId: c.parentId ?? null, position: c.rawPosition }));
     const positions = layoutPositions(layout, order).map((p) => ("parent" in p ? { ...p, lockPermissions: false } : p));
-    const catOrder = positions.filter((p) => layout.find((c) => c.id === p.channel)?.kind === "category").map((p) => p.channel);
+    const expected = layout.map(c=>{
+      const pos=positions.find(p=>p.channel===c.id);
+      return pos ? {...c,position:pos.position,parentId:"parent" in pos ? pos.parent ?? null : c.parentId} : c;
+    });
     await guild.channels.setPositions(positions);
 
     // Check Discord really shows that order.
     await guild.channels.fetch();
-    const now = guild.channels.cache.filter((c) => c.type === ChannelType.GuildCategory).sort((a, b) => a.rawPosition - b.rawPosition || idCmp(a.id, b.id)).map((c) => c.id);
-    if (now.join() === catOrder.join()) return;
+    const now:LayoutChannel[]=[];
+    for (const c of expected) {
+      const actual=guild.channels.cache.get(c.id);
+      if (actual && !actual.isThread() && actual.parentId===c.parentId) now.push({...c,position:actual.rawPosition});
+    }
+    if (now.length===expected.length && displayOrder(now).join()===displayOrder(expected).join()) return;
   }
+  throw new Error("Discord did not retain the requested category and channel order after two attempts.");
+
 }
 
 
@@ -403,7 +443,7 @@ export async function executePlan(guild: Guild, plan: ArchitectPlan, opts: Param
 async function iconImage(guild: Guild, icon: string, color?: string): Promise<Buffer> {
   if (icon === "generate") {
     const cfg = await getGuildConfig(guild.id);
-    const accent = /^#[0-9a-f]{6}$/i.test(cfg.general.accentColor) && cfg.general.accentColor.toUpperCase() !== "#DC143C" ? cfg.general.accentColor : color && /^#?[0-9a-f]{6}$/i.test(color) ? `#${color.replace("#", "")}` : "#DC143C";
+    const accent = hex(serverAccent(guild.id,cfg.general));
     return serverIcon(guild.name, accent);
   }
   const data = icon.match(/^data:image\/(png|jpe?g|gif|webp);base64,(.+)$/i);

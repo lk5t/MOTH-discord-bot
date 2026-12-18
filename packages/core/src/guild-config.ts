@@ -42,6 +42,7 @@ export const guildConfigSchema = z.object({
   general: z.object({
     locale: z.string().default("en"),
     accentColor: z.string().default("#C9ACFF"),
+    automaticAccent: z.boolean().optional(),
     /** Sign MOTH's messages with the server's name and icon. */
     brandFooter: z.boolean().default(true),
     logChannelId: optId,

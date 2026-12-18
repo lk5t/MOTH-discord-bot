@@ -77,7 +77,7 @@ function heuristicQuickEdit(prompt: string, snap: GuildSnapshot): { blueprint: B
   if (/welcome|onboard/i.test(p)) {
     const welcome = snap.channels.find((c) => /welcome/i.test(c.name));
     if (!welcome) bp.channels!.push({ key: "welcome", name: "👋┃welcome", readOnly: true });
-    bp.features!.welcome = { channel: welcome?.name ?? "welcome", title: "Welcome to {server}!", message: "Hey {user.mention}, welcome! You're member **#{server.members}**.\n\n📜 Read the rules\n🎭 Pick your roles\n💬 Say hi!", dm: "Thanks for joining **{server}**, {user.name}! 🦋" };
+    bp.features!.welcome = { channel: welcome?.name ?? "welcome", title: "Welcome to {server}!", message: "Hey {user.mention}, welcome! You're member **#{server.members}**.\n\n📜 Read the rules\n🎭 Pick your roles\n💬 Say hi!", dm: "Thanks for joining **{server}**, {user.name}!" };
     did.push("a redesigned welcome experience");
   }
   if (/staff hierarch|staff roles|improve.*staff/i.test(p)) {
@@ -118,7 +118,7 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
   const custom = /^custom:\s*/i.test(userMessage);
   const request = userMessage.replace(/^custom:\s*/i,"");
   // A general server brief can be followed by explicit edits on separate lines.
-  const brief = !custom && !blueprint && !/^(?:rename|set|name|move)\b/i.test(request) && (mode === "create" || mode === "redesign")
+  const brief = !custom && !blueprint && !/^(?:rename|set|name|move|organi[sz]e|sort|order|arrange)\b/i.test(request) && (mode === "create" || mode === "redesign")
     ? request.match(/^([^;\n]*\b(?:server|community)\b[^;\n]*)[;\n]+\s*((?:add|create|set|move|rename|make|build)\s+[\s\S]+)$/i)
     : null;
   const edits = brief ? null : editDraft(request,blueprint,snap);

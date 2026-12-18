@@ -16,7 +16,7 @@ const plain = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9
 const has = (s: string, re: RegExp) => re.test(` ${plain(s)} `);
 
 const START = /\b(start|starting|start here|welcome|getting started|get started|info|information|important|rules|read ?me|onboarding|verify|verification|server info|about|guide)\b/;
-const ANNOUNCE = /\b(announce\w*|news|updates?|changelog|notices?)\b/;
+const ANNOUNCE = /\b(announce\w*|news|updates?|changelog|notices?|alerts?|broadcasts?)\b/;
 const SUPPORT = /\b(support|tickets?|help ?desk|helpdesk|contact|reports?|appeals?)\b/;
 const VOICE = /\b(voice|vc|vcs|lounges?|calls?|stage|music rooms?|hangout rooms?)\b/;
 const STAFF = /\b(staff|mods?|moderation|moderators?|admins?|administration|management|team only|logs?|audit|private|internal|backstage)\b/;
@@ -41,8 +41,10 @@ export function channelRank(name: string, type?: string): number {
   if (has(name, /\b(welcome|verify|verification|start here|start|introduction|read ?me)\b/)) return voice + 0;
   if (has(name, /\b(rules?|guidelines|tos|code of conduct)\b/)) return voice + 1;
   if (has(name, /\b(info|information|about|faq|guide|how to|server info|links?)\b/)) return voice + 2;
-  if (has(name, /\b(roles?|self roles?|reaction roles?|pick roles?|get roles?)\b/)) return voice + 3;
+  if (has(name, /\b(roles?|self roles?|reaction roles?|pick roles?|get roles?|notifications?|pings?|subscriptions?)\b/)) return voice + 3;
   if (has(name, ANNOUNCE)) return voice + 4;
+  if (has(name, /\b(general|main chat|lobby|chat room)\b/)) return voice + 4.5;
+  if (has(name, /\b(afk|idle|waiting room)\b/)) return voice + 9;
   if (has(name, /\b(logs?|audit|transcripts?)\b/)) return voice + 7;
   return voice + 5;
 }

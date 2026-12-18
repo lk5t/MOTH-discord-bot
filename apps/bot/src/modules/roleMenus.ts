@@ -1,10 +1,17 @@
+import { identity, serverAccent } from "../lib/identity.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, type Guild, type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
 import { and, eq } from "drizzle-orm";
-import { getDb, roleMenus, type EmbedData } from "@moth/core";
+import { getDb, getGuildConfig, roleMenus, type EmbedData } from "@moth/core";
 import { panelArt } from "./cards.js";
 import { toApiEmbed, ok, fail } from "../lib/embeds.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
+
+export function safeNotificationRole(guild:Guild,id:string) {
+  const role=guild.roles.cache.get(id);
+  return !!role && role.editable && !role.managed && id!==guild.id && role.permissions.bitfield===0n &&
+    !guild.channels.cache.some(c=>!c.isThread() && (c.permissionOverwrites.cache.get(id)?.allow.bitfield ?? 0n)!==0n);
+}
 
 type Menu = typeof roleMenus.$inferSelect;
 
@@ -25,7 +32,7 @@ export async function publishRoleMenu(guild: Guild, menuId: string): Promise<{ m
           .addOptions(opts.slice(0, 25).map((o) => ({ label: o.label.slice(0, 100), value: o.roleId, description: o.description?.slice(0, 100), emoji: o.emoji || undefined }))))]
       : [];
   let msg = menu.messageId ? await ch.messages.fetch(menu.messageId).catch(() => null) : null;
-  const art = await panelArt(embed, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Choose your roles", "COMMUNITY   /   ROLES");
+  const art = await panelArt(embed, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), menu.name, "ROLE SELECTION", identity(guild), serverAccent(guild.id, (await getGuildConfig(guild.id)).general));
   if (msg) await msg.edit({ ...art, attachments: [], components }); else msg = await ch.send({ ...art, components });
   if (menu.style === "reactions") for (const o of opts) if (o.emoji) await msg.react(o.emoji).catch(() => undefined);
   await db.update(roleMenus).set({ messageId: msg.id, updatedAt: new Date() }).where(eq(roleMenus.id, menu.id));
@@ -39,8 +46,10 @@ function allowed(menu: Menu, roles: Set<string>) { return !menu.requiredRoleIds.
 export const roleMenuComponents: ComponentHandler = {
   prefix: "rm",
   async handle(i, [menuId, roleId]) {
-    const [menu] = await getDb().select().from(roleMenus).where(eq(roleMenus.id, menuId));
+    const [menu] = await getDb().select().from(roleMenus).where(and(eq(roleMenus.id, menuId),eq(roleMenus.guildId,i.guildId)));
     if (!menu) return respond(i, { embeds: [fail("This role menu no longer exists.")], ephemeral: true });
+    if (menu.name==="Notification preferences" && menu.options.some(o=>!safeNotificationRole(i.guild,o.roleId)))
+      return respond(i,{embeds:[fail("A notification role changed. Ask staff to review the menu.")],ephemeral:true});
     const member = i.member;
     if (!allowed(menu, new Set(member.roles.cache.keys()))) return respond(i, { embeds: [fail("You don't meet the requirements for this menu.")], ephemeral: true });
     const menuRoles = menu.options.map((o) => o.roleId).filter((r) => i.guild.roles.cache.get(r)?.editable);

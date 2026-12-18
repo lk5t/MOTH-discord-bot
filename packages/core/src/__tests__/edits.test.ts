@@ -68,3 +68,33 @@ test("channel and category sharing a name keep distinct plan references",()=>{
   const op=buildPlan(snap,bp,{mode:"quick"}).ops.find(o=>o.kind==="channel.create");
   assert.ok(op && op.ref!==op.parent);
 });
+
+test("organize keeps parents and sorts existing channels without pruning",()=>{
+  const guild:GuildSnapshot={...snap,defaultMessageNotifications:0,channels:[
+    ...snap.channels,
+    {id:"10",name:"Staff",type:"category",parentId:null,position:0,overwrites:[]},
+    {id:"11",name:"Start Here",type:"category",parentId:null,position:1,overwrites:[]},
+    {id:"12",name:"general",type:"text",parentId:"11",position:0,overwrites:[]},
+    {id:"13",name:"rules",type:"text",parentId:"11",position:1,overwrites:[]}
+  ]};
+  const plan=buildPlan(guild,draft("organize everything; set notifications to mentions only"),{mode:"quick",prune:true});
+  assert.deepEqual(plan.ops.map(o=>o.kind).sort(),["channels.reorder","notifications.update"]);
+  assert.ok(plan.ops.every(o=>!o.destructive));
+  const sort=plan.ops.find(o=>o.kind==="channels.reorder");
+  assert.deepEqual(sort?.order.map(o=>o.ref),["id:3","id:11","id:13","id:12","id:10"]);
+  assert.equal(sort?.order[2].parent,"id:11");
+});
+test("notification defaults are idempotent and all messages requires approval",()=>{
+  const guild={...snap,defaultMessageNotifications:1};
+  assert.equal(buildPlan(guild,draft("set notifications to mentions only"),{mode:"redesign",prune:true}).ops.length,0);
+  assert.ok(buildPlan(guild,draft("set notifications to all messages"),{mode:"quick"}).ops.some(o=>o.kind==="notifications.update" && o.destructive));
+});
+test("notification topics create opt-in roles and reject roles granting channel access",()=>{
+  const input="add notification roles for Events, Streams and Updates";
+  const bp=draft(input);
+  assert.equal(bp.features.roleMenus?.[0].options.length,3);
+  assert.ok(bp.roles.every(r=>r.preset==="cosmetic" && !r.mentionable));
+  const collision=editDraft(input,null,{...snap,roles:[{id:"6",name:"Events Ping",color:0,permissions:"0",managed:false,position:1,mentionable:false,hoist:false}],
+    channels:[{...snap.channels[0],overwrites:[{id:"6",type:"role",allow:"1024",deny:"0"}]}]});
+  assert.ok(collision && !("blueprint" in collision));
+});

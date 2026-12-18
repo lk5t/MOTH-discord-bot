@@ -13,7 +13,7 @@ export function quickPanel(id: string, level: AccessLevel, leveling: boolean, ai
   if (ai) links.push("`/ask`");
   const staff = admin || level === "moderator" ? "\n**Staff**   `/case view`  ·  `/history`" : "";
   const card = new ContainerBuilder().setAccentColor(accentColor())
-    .addTextDisplayComponents(t => t.setContent(shortcuts(id, `## 🦋 MOTH\n${links.join("  ·  ")}${staff}`)));
+    .addTextDisplayComponents(t => t.setContent(shortcuts(id, `## MOTH\n${links.join("  ·  ")}${staff}`)));
   if (admin && /^https?:\/\//.test(env.DASHBOARD_URL)) {
     const dashboard = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Dashboard")
       .setURL(`${env.DASHBOARD_URL.replace(/\/$/, "")}/dashboard/${id}`);

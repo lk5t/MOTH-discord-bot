@@ -1,3 +1,4 @@
+import { identity } from "../lib/identity.js";
 import { PermissionFlagsBits, SlashCommandBuilder, type TextBasedChannel } from "discord.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { ACHIEVEMENTS, economyAccounts, getDb, getGuildConfig, giveaways, levelFromXp, memberLevels, parseDuration, userAchievements, formatDuration } from "@moth/core";
@@ -19,7 +20,7 @@ export const communityCommands: SlashCommand[] = [
       await i.deferReply();
       const cfg = await getGuildConfig(i.guildId);
       const fresh = await i.client.guilds.fetch({ guild: i.guildId, withCounts: true, force: true }).catch(() => null);
-      const card = await serverCard({ name: i.guild.name, iconUrl: i.guild.iconURL({ extension: "png", size: 256 }), members: i.guild.memberCount, online: fresh?.approximatePresenceCount ?? null, boosts: i.guild.premiumSubscriptionCount ?? 0, tier: i.guild.premiumTier, created: i.guild.createdAt, channels: i.guild.channels.cache.filter((c) => !c.isThread()).size, roles: i.guild.roles.cache.size - 1, accent: cardAccent(cfg) }).catch(() => null);
+      const card = await serverCard({ name: i.guild.name, iconUrl: i.guild.iconURL({ extension: "png", size: 256 }), members: i.guild.memberCount, online: fresh?.approximatePresenceCount ?? null, boosts: i.guild.premiumSubscriptionCount ?? 0, tier: i.guild.premiumTier, created: i.guild.createdAt, channels: i.guild.channels.cache.filter((c) => !c.isThread()).size, roles: i.guild.roles.cache.size - 1, server: identity(i.guild), accent: cardAccent(cfg, i.guild.id) }).catch(() => null);
       if (card && i.appPermissions.has(PermissionFlagsBits.AttachFiles)) return void i.editReply({ embeds:[brandEmbed().setImage("attachment://server.png")],files:[card] });
       const g = i.guild;
       const overview = brandEmbed(g.name, `Created <t:${Math.floor(g.createdTimestamp / 1000)}:D>`).addFields(
@@ -44,7 +45,7 @@ export const communityCommands: SlashCommand[] = [
       if (cfg.cards.rank) {
         await i.deferReply();
         const member = await i.guild.members.fetch(u.id).catch(() => null);
-        const card = await rankCard({ name: member?.displayName ?? u.username, avatarUrl: u.displayAvatarURL({ extension: "png", size: 256 }), level: l.level, rank: Number(rank), current: l.current, needed: l.needed, totalXp: xp, accent: cardAccent(cfg) }).catch(() => null);
+        const card = await rankCard({ name: member?.displayName ?? u.username, avatarUrl: u.displayAvatarURL({ extension: "png", size: 256 }), level: l.level, rank: Number(rank), current: l.current, needed: l.needed, totalXp: xp, server: identity(i.guild), accent: cardAccent(cfg, i.guild.id) }).catch(() => null);
         if (card && i.appPermissions.has(PermissionFlagsBits.AttachFiles)) return void i.editReply({ embeds:[brandEmbed().setImage("attachment://rank.png")],files:[card] });
       }
       const reply = (o: Parameters<typeof i.reply>[0] & object) => (i.deferred ? i.editReply(o as never) : i.reply(o));
@@ -72,7 +73,7 @@ export const communityCommands: SlashCommand[] = [
         if (raw.length) {
           const members = await i.guild.members.fetch({ user: raw.map((r) => r.userId) }).catch(() => null);
           const rows = await Promise.all(raw.map(async (r) => { const m = members?.get(r.userId); const u = m?.user ?? await i.client.users.fetch(r.userId).catch(() => null); return { name: m?.displayName ?? u?.username ?? "Former member", avatarUrl: u?.displayAvatarURL({ extension: "png", size: 128 }) ?? "https://cdn.discordapp.com/embed/avatars/0.png", value: r.value, sub: r.sub }; }));
-          const card = await leaderboardCard({ title: `🏆 ${i.guild.name} · ${type === "xp" ? "Levels" : type === "economy" ? "Richest" : "Most active"}`, rows, accent: cardAccent(gcfg) }).catch(() => null);
+          const card = await leaderboardCard({ title: `🏆 ${i.guild.name} · ${type === "xp" ? "Levels" : type === "economy" ? "Richest" : "Most active"}`, rows, server: identity(i.guild), accent: cardAccent(gcfg, i.guild.id) }).catch(() => null);
           if (card && i.appPermissions.has(PermissionFlagsBits.AttachFiles)) return void i.editReply({ embeds:[brandEmbed().setImage("attachment://leaderboard.png")],files:[card] });
         }
       }
@@ -115,7 +116,7 @@ export const communityCommands: SlashCommand[] = [
         { name: `Achievements (${badges.length}/${ACHIEVEMENTS.length})`, value: badges.join(" · ").slice(0, 1024) || "None yet" },
       );
       const art = i.appPermissions.has(PermissionFlagsBits.AttachFiles) && cfg.cards.rank
-        ? await banner(`Level ${level.level}`, `MEMBER   /   ${badges.length} BADGES`, cardAccent(cfg)).catch(()=>null) : null;
+        ? await banner(`Level ${level.level}`, `MEMBER   /   ${badges.length} BADGES`, cardAccent(cfg, i.guild.id), identity(i.guild)).catch(()=>null) : null;
       if (art) e.setImage("attachment://moth.png");
       await i.editReply({ embeds: [e], files: art ? [art] : [] });
     },

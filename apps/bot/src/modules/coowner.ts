@@ -92,13 +92,13 @@ export async function handleCoOwner(message: Message<true>): Promise<boolean> {
   if (!new RegExp(`^<@!?${me}>`).test(message.content.trim()) || !message.member) return false;
   if (!(await hasAccess(message.member, "moderator"))) return false;
   const text = message.content.trim().replace(new RegExp(`^<@!?${me}>[,:]?\\s*`), "");
-  if (!text) { await message.reply({ embeds: [brandEmbed("🦋 What can I do?", HELP.join("\n"))], allowedMentions: { repliedUser: false } }); return true; }
+  if (!text) { await message.reply({ embeds: [brandEmbed("What can I do?", HELP.join("\n"))], allowedMentions: { repliedUser: false } }); return true; }
   const m = mentionsOf(text, me);
   let action = parseCoOwner(text, m);
   if (!action && /\b(lock|unlock|slow|purge|clear|timeout|mute|kick|ban|warn|giveaway|poll|announce|say)\b/i.test(text)) action = await aiParse(message, text, m);
   if (!action) return false; // ordinary chat → AI assistant (if enabled)
 
-  if (action.kind === "help") { await message.reply({ embeds: [brandEmbed("🦋 Just ask me", `Mention me and say what you want:\n\n${HELP.join("\n")}\n\nAnything that changes the server asks you to confirm first.`)], allowedMentions: { repliedUser: false } }); return true; }
+  if (action.kind === "help") { await message.reply({ embeds: [brandEmbed("Just ask me", `Mention me and say what you want:\n\n${HELP.join("\n")}\n\nAnything that changes the server asks you to confirm first.`)], allowedMentions: { repliedUser: false } }); return true; }
   if (action.kind === "report") { await message.reply({ embeds: [await report(message.guild.id, action.days)], allowedMentions: { parse: [] } }); return true; }
   if (action.kind === "stats") { await message.reply({ embeds: [await stats(message)], allowedMentions: { parse: [] } }); return true; }
 

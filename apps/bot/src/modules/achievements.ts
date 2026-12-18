@@ -1,3 +1,4 @@
+import { identity } from "../lib/identity.js";
 import type { GuildMember, TextBasedChannel } from "discord.js";
 import { and, eq, sql } from "drizzle-orm";
 import { ACHIEVEMENTS, economyAccounts, getDb, getGuildConfig, giveaways, memberLevels, userAchievements } from "@moth/core";
@@ -27,7 +28,7 @@ export async function checkAchievements(member: GuildMember, channel: TextBasedC
   await db.insert(userAchievements).values(unlocked.map((a) => ({ guildId: member.guild.id, userId: member.id, key: a.key }))).onConflictDoNothing();
   if (cfg.achievements.announce && channel && "send" in channel) {
     const embed = brandEmbed("🏆 Achievement unlocked!", unlocked.map(a=>`${a.icon} **${a.name}** — ${a.description}`).join("\n"));
-    const art = await banner(unlocked[0].name,"ACHIEVEMENT UNLOCKED",cardAccent(cfg)).catch(()=>null);
+    const art = await banner(unlocked[0].name,"ACHIEVEMENT UNLOCKED",cardAccent(cfg, member.guild.id), identity(member.guild)).catch(()=>null);
     const payload = {content:`<@${member.id}>`,allowedMentions:{users:[member.id]}};
     if (art) {
       embed.setImage("attachment://moth.png");

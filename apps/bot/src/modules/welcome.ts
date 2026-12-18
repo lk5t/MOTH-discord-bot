@@ -1,3 +1,4 @@
+import { identity, serverAccent } from "../lib/identity.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
 import { getGuildConfig, renderTemplate } from "@moth/core";
 import { messagePayload, templateContext, ok, fail, brandEmbed } from "../lib/embeds.js";
@@ -15,7 +16,7 @@ async function sendTo(guild: Guild, channelId: string | null, payload: Parameter
   const msg = messagePayload(payload, templateContext({ member: member as GuildMember, user: member.user, guild, channel: { id: ch.id, name: ch.name } }));
   if (withCard && !payload.embed?.image && guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles")) {
     const cfg = await getGuildConfig(guild.id);
-    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, accent: cardAccent(cfg) }).catch(() => null);
+    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, server: identity(guild), accent: cardAccent(cfg, guild.id) }).catch(() => null);
     if (card) {
       msg.files = [card];
       // Show the card inside the welcome embed.
@@ -61,7 +62,7 @@ export async function publishVerification(guild: Guild): Promise<string> {
   const payload = messagePayload(cfg.verification.message, templateContext({ guild }));
   const first = payload.embeds?.[0];
   const art = first && !("toJSON" in first)
-    ? await panelArt(first, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Welcome in", "ACCESS   /   VERIFICATION") : {};
+    ? await panelArt(first, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Verify access", "VERIFICATION", identity(guild), serverAccent(guild.id, cfg.general)) : {};
   const msg = await ch.send({ ...payload, ...art, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify").setEmoji("✅").setStyle(ButtonStyle.Secondary))] });
   return msg.id;
 }
