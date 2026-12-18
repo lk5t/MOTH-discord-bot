@@ -58,10 +58,21 @@ export function SecurityView() {
         </div>
         <div className="grid g3">
           <Card title="Events · 30 days"><BarList items={(q.data?.byType ?? []).map((t) => ({ label: t.type.replace(/_/g, " "), value: Number(t.n) }))} /></Card>
-          <Card className="span2" title="Recent events">{!q.data ? <Skeleton h={160} /> : !q.data.events.length ? <Empty title="No security events" /> : q.data.events.slice(0, 25).map((e) => <div key={e.id} className="list-item" style={{ cursor: "pointer" }} onClick={() => setDetail(e)}><Chip tone={sev(e.severity)}>{e.severity}</Chip><div className="grow small">{e.summary}<div className="faint">{e.type}{e.actionTaken ? ` · ${e.actionTaken}` : ""}</div></div><span className="small faint nowrap">{timeAgo(e.createdAt)}</span></div>)}</Card>
+          <Card className="span2" title="Recent events">{!q.data ? <Skeleton h={160} /> : !q.data.events.length ? <Empty title="No security events" /> : q.data.events.slice(0, 25).map((e) => <div key={e.id} className="list-item" style={{ cursor: "pointer" }} onClick={() => setDetail(e)}><Chip tone={sev(e.severity)}>{e.severity}</Chip><div className="grow small">{e.summary}{!!e.details?.review && <Chip>{String((e.details.review as {verdict?:string}).verdict)}</Chip>}<div className="faint">{e.type}{e.actionTaken ? ` · ${e.actionTaken}` : ""}</div></div><span className="small faint nowrap">{timeAgo(e.createdAt)}</span></div>)}</Card>
         </div>
       </div>
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.type.replace(/_/g, " ") ?? ""} wide>{detail && <div className="stack"><div>{detail.summary}</div><div className="small faint">{fmtDate(detail.createdAt)} · action: {detail.actionTaken ?? "none"}</div>{detail.details && <pre className="card flat small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify(detail.details, null, 2)}</pre>}</div>}</Modal>
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.type.replace(/_/g, " ") ?? ""} wide>{detail && <div className="stack"><div>{detail.summary}</div><div className="small faint">{fmtDate(detail.createdAt)} · action: {detail.actionTaken ?? "none"}</div>{can("admin") && <>
+          <b>Review incident</b>
+          <div className="row wrap">{["confirmed","false positive","needs review"].map(verdict =>
+            <Button key={verdict} disabled={busy} onClick={async()=>{
+              setBusy(true);
+              try {
+                await api(`/api/guilds/${guildId}/security/review`,{body:{id:detail.id,verdict}});
+                toast("Review saved"); setDetail(null); void q.reload();
+              } catch(e){ toast((e as Error).message,true); } finally { setBusy(false); }
+            }}>{verdict}</Button>)}</div>
+          <span className="small muted">Reviews leave moderation actions in place. Check the audit log before restoring access.</span>
+        </>}{detail.details && <pre className="card flat small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify(detail.details, null, 2)}</pre>}</div>}</Modal>
     </>
   );
 }

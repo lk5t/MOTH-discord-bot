@@ -34,7 +34,7 @@ export function AnalyticsView() {
           <Stat label="Voice hours" value={fmtNum(Math.round(sum("voice") / 60))} />
           <Stat label="Commands used" value={fmtNum(sum("commands"))} />
         </div>
-        <Card title="Member count"><LineChart labels={d.series.map((r) => label(r.t))} series={[{ key: "m", label: "Members", color: "#dc143c", values: d.series.map((r) => Number(r.members ?? 0)) }]} /></Card>
+        <Card title="Member count"><LineChart labels={d.series.map((r) => label(r.t))} series={[{ key: "m", label: "Members", color: "#c9acff", values: d.series.map((r) => Number(r.members ?? 0)) }]} /></Card>
         <div className="grid g2">
           <Card title="Message activity"><LineChart labels={d.series.map((r) => label(r.t))} series={[{ key: "m", label: "Messages", color: "#dc143c", values: d.series.map((r) => Number(r.messages)) }, { key: "a", label: "Active members", color: "#71717a", values: d.series.map((r) => Number(r.active)) }]} /></Card>
           <Card title="Joins vs leaves"><LineChart area={false} labels={d.series.map((r) => label(r.t))} series={[{ key: "j", label: "Joins", color: "#22c55e", values: d.series.map((r) => Number(r.joins)) }, { key: "l", label: "Leaves", color: "#dc143c", values: d.series.map((r) => Number(r.leaves)) }]} /></Card>

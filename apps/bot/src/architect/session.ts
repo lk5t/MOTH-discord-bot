@@ -2,7 +2,7 @@ import type { Guild } from "discord.js";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import {
   analyzeServer, architectSessions, blueprintFromBrief, blueprintFromEditBrief, compactOutline, architectSystemPrompt, architectTurnSchema, blueprintSchema, buildPlan, builtinTemplate, channelActivity, configBackups,
-  describeSnapshot, designFromPrompt, designWithAI, organiseBlueprint, getDb, getGuildConfig, improveTurnSchema, inferIntent, composeBlueprint, logChange, looksFresh, publishEvent,
+  describeSnapshot, editDraft, designFromPrompt, designWithAI, organiseBlueprint, getDb, getGuildConfig, improveTurnSchema, inferIntent, composeBlueprint, logChange, looksFresh, publishEvent,
   recordAIUsage, resolveAIClient, resolveArchitectAI, normaliseName,
   type ArchitectMode, type ArchitectPlan, type Blueprint, type BlueprintInput, type ChatMessage, type GuildSnapshot, type ServerAnalysis,
 } from "@moth/core";
@@ -114,11 +114,31 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
   let analysis: ServerAnalysis | null = (session.analysis as ServerAnalysis | null) ?? null;
   const audit = mode === "improve" || mode === "redesign" ? analyzeServer(snap, cfg) : null;
 
+  // Literal requests update the draft in place, including on servers without an AI key.
+  const custom = /^custom:\s*/i.test(userMessage);
+  const request = userMessage.replace(/^custom:\s*/i,"");
+  // A general server brief can be followed by explicit edits on separate lines.
+  const brief = !custom && !blueprint && !/^(?:rename|set|name|move)\b/i.test(request) && (mode === "create" || mode === "redesign")
+    ? request.match(/^([^;\n]*\b(?:server|community)\b[^;\n]*)[;\n]+\s*((?:add|create|set|move|rename|make|build)\s+[\s\S]+)$/i)
+    : null;
+  const edits = brief ? null : editDraft(request,blueprint,snap);
+  if (edits && "blueprint" in edits) {
+    blueprint = edits.blueprint;
+    if (extra.icon && extra.icon !== "keep") blueprint.identity = {...blueprint.identity, icon:extra.icon};
+    reply = edits.reply;
+  } else if (edits && "error" in edits && !(custom && ai && edits.unmatched)) {
+    reply = `No changes to this draft. ${edits.error}`;
+  }
+  const freeform = !!ai && !reply && (custom || (!!blueprint && ai.config.kind !== "ollama" && !/^template:/.test(userMessage)));
+  if (custom && !reply && !ai) {
+    reply = edits && "error" in edits ? edits.error : "I couldn’t interpret that custom layout offline. Give one instruction per line, or configure an AI provider.";
+  }
+
   // Local models (the free default) drive the Architect through short "design briefs":
   // the model interprets the request, MOTH's designer builds the full layout.
   const local = ai?.config.kind === "ollama";
   const useAI = !!ai && !local;
-  if (ai && local && mode !== "improve" && !/^template:/.test(userMessage)) {
+  if (!reply && !freeform && ai && local && mode !== "improve" && !/^template:/.test(userMessage)) {
     // Hard time budget: if the CPU model is slow, use the instant built-in designer instead.
     const budgetMs = aiBudget; // includes loading an idle model
     const signal = AbortSignal.timeout(budgetMs);
@@ -142,8 +162,8 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
   }
 
   // New servers and redesigns: the archetype designer builds; any AI only reads the request (see below).
-  if (mode === "create" || mode === "redesign") {
-    const allPrompts = [...history.filter((m) => m.role === "user").map((m) => m.content), userMessage].join(". ");
+  if (!reply && !freeform && (mode === "create" || mode === "redesign")) {
+    const allPrompts = [...history.filter((m) => m.role === "user").map((m) => m.content), brief?.[1] ?? userMessage].join(". ");
     const tpl = userMessage.match(/^template:(\w+)/)?.[1];
     if (tpl && builtinTemplate(tpl)) {
       blueprint = builtinTemplate(tpl)!;
@@ -157,18 +177,28 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
       const r = await designWithAI(ai, allPrompts, { serverName: snap.name, existingNames, icon }, AbortSignal.timeout(budgetMs)).catch(() => designWithAI(null, allPrompts, { serverName: snap.name, existingNames, icon }));
       if (r.usage && ai) await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, providerKind: ai.config.kind });
       blueprint = r.blueprint; reply = r.reply;
-      if (mode === "redesign") { analysis = audit; reply += "\n\nChannels that match the new layout are kept and moved, so their message history stays. Everything else is listed for removal — nothing is deleted until you approve it."; }
+      if (brief) {
+        const additions = editDraft(brief[2],blueprint,snap);
+        if (additions && "blueprint" in additions) {
+          blueprint = additions.blueprint;
+          reply += "\n\n" + additions.reply;
+        } else {
+          blueprint = null;
+          reply = additions?.error ?? "I couldn’t match the extra instructions. Try one per line or start with custom: for a freeform request.";
+        }
+      }
+      if (blueprint && mode === "redesign") { analysis = audit; reply += "\n\nChannels that match the new layout are kept and moved, so their message history stays. Everything else is listed for removal — nothing is deleted until you approve it."; }
     }
   }
 
-  if (ai && useAI && mode !== "create" && mode !== "redesign") {
+  if (!reply && ai && (freeform || (useAI && mode !== "create" && mode !== "redesign"))) {
     const context = [
       `CURRENT SERVER:\n${describeSnapshot(snap)}`,
       audit ? `AUTOMATED AUDIT (score ${audit.score}/100):\n${audit.findings.map((f) => `- [${f.severity}] ${f.title}: ${f.detail}`).join("\n")}` : "",
       blueprint ? `CURRENT PROPOSAL (JSON):\n${JSON.stringify(blueprint).slice(0, 24000)}` : "",
     ].filter(Boolean).join("\n\n");
     const messages: ChatMessage[] = [
-      { role: "system", content: architectSystemPrompt(mode) },
+      { role: "system", content: architectSystemPrompt(mode) + (freeform ? "\nCUSTOM REQUEST. Follow the exact requested layout, counts, names and exclusions. Do not add template extras. Return the complete revised proposal, retaining unrelated draft entries. Describe unsupported requests clearly. Never claim to have applied changes." : "") },
       { role: "user", content: context },
       { role: "assistant", content: "Understood. I have the current server state." },
       ...history.slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) })),
@@ -181,18 +211,18 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
         analysis = { ...data.analysis, findings: [...(audit?.findings ?? []), ...data.analysis.findings.filter((f) => !audit?.findings.some((a) => normaliseName(a.title) === normaliseName(f.title)))] };
         await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, providerKind: ai.config.kind });
       } else {
-        const { data, usage } = await ai.completeJson(messages, architectTurnSchema, { maxTokens: 8000, temperature: 0.4 });
+        const { data, usage } = await ai.completeJson(messages, architectTurnSchema, { maxTokens: 8000, temperature: 0.4, signal: AbortSignal.timeout(aiBudget), attempts: 1 });
         reply = data.reply + (data.questions?.length ? `\n\n**Questions:**\n${data.questions.map((q) => `• ${q}`).join("\n")}` : "");
         blueprint = data.blueprint;
         await recordAIUsage({ guildId: guild.id, userId: session.userId, feature: "architect", inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, providerKind: ai.config.kind });
       }
     } catch (err) {
       log.warn({ err }, "architect AI turn failed — falling back to heuristics");
-      reply = `⚠️ The AI provider failed (${(err as Error).message.slice(0, 150)}). I used MOTH's built-in designer instead.\n\n`;
+      reply = freeform ? "I couldn’t build that custom layout. The draft is unchanged. Try splitting the request into shorter steps." : `⚠️ The AI provider failed (${(err as Error).message.slice(0, 150)}). I used MOTH's built-in designer instead.\n\n`;
     }
   }
 
-  if (!reply || reply.startsWith("⚠️")) {
+  if (!reply || (!freeform && reply.startsWith("⚠️"))) {
     const prefix = reply;
     const allPrompts = [...history.filter((m) => m.role === "user").map((m) => m.content), userMessage].join(". ");
     if (mode === "create") {
@@ -219,6 +249,7 @@ export async function architectTurn(guild: Guild, session: Session, userMessage:
     }
   }
 
+  if (blueprint && freeform && extra.icon && extra.icon !== "keep") blueprint.identity = {...blueprint.identity, icon:extra.icon};
   // Store the organised version so the dashboard preview matches what Discord will show.
   if (blueprint) blueprint = organiseBlueprint(blueprint);
   const plan = blueprint ? planFor(snap, guild, mode, blueprint) : null;

@@ -41,7 +41,7 @@ export type MessageTemplate = z.infer<typeof messageTemplateSchema>;
 export const guildConfigSchema = z.object({
   general: z.object({
     locale: z.string().default("en"),
-    accentColor: z.string().default("#DC143C"),
+    accentColor: z.string().default("#C9ACFF"),
     /** Sign MOTH's messages with the server's name and icon. */
     brandFooter: z.boolean().default(true),
     logChannelId: optId,
@@ -293,6 +293,8 @@ export const guildConfigSchema = z.object({
   }).prefault({}),
 
   ai: z.object({
+    publicGuide: z.string().max(4000).default(""),
+    memoryMinutes: z.number().int().min(0).max(1440).default(30),
     /** Member-facing AI (/ask, @mentions, chat channels). The Architect works regardless. */
     enabled: z.boolean().default(false),
     providerId: z.string().nullable().default(null),

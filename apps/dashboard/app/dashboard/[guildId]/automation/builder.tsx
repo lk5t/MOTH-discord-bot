@@ -113,6 +113,7 @@ export function ActionForm({ a, set }: { a: AutomationAction; set: (a: Automatio
 
 /** Visual workflow builder: trigger → ordered condition/action/delay nodes. */
 export function WorkflowBuilder({ def, onChange }: { def: AutomationDefinition; onChange: (d: AutomationDefinition) => void }) {
+  const dragType = "application/x-moth-step";
   const setStep = (i: number, s: AutomationStep) => onChange({ ...def, steps: def.steps.map((x, j) => (j === i ? s : x)) });
   const insert = (i: number, s: AutomationStep) => { const steps = [...def.steps]; steps.splice(i, 0, s); onChange({ ...def, steps }); };
   const move = (i: number, d: number) => { const steps = [...def.steps]; const [x] = steps.splice(i, 1); steps.splice(i + d, 0, x); onChange({ ...def, steps }); };
@@ -125,11 +126,15 @@ export function WorkflowBuilder({ def, onChange }: { def: AutomationDefinition; 
     <div className="flow">
       <div className="flow-node trigger"><div className="row between mb"><b>⚡ Trigger</b><span className="small faint">Cooldown <input type="number" min={0} value={def.cooldownSeconds} onChange={(e) => onChange({ ...def, cooldownSeconds: Math.max(0, Number(e.target.value)) })} className="input" style={{ width: 80, display: "inline-block", padding: "4px 8px", marginLeft: 6 }} />s</span></div><TriggerForm t={def.trigger} set={(t) => onChange({ ...def, trigger: t })} /></div>
       {def.steps.map((s, i) => (
-        <div key={s.id}>
+        <div key={s.id} onDragOver={e=>{if(e.dataTransfer.types.includes(dragType)) e.preventDefault();}} onDrop={e=>{
+          const id=e.dataTransfer.getData(dragType);
+          const from=def.steps.findIndex(step=>step.id===id);
+          if(from>=0 && from!==i){e.preventDefault();move(from,i-from);}
+        }}>
           <div className="flow-link" /><Adder at={i} />
           <div className={`flow-node ${s.kind}`}>
             <div className="row between mb">
-              <b>{s.kind === "condition" ? "🔀 Condition" : s.kind === "delay" ? "⏱ Delay" : "▶ Action"}</b>
+              <b draggable onDragStart={e=>e.dataTransfer.setData(dragType,s.id)} style={{cursor:"grab"}} title="Drag to move this step">⠿ {i+1}  {s.kind === "condition" ? "🔀 Condition" : s.kind === "delay" ? "⏱ Delay" : "▶ Action"}</b>
               <div className="row" style={{ gap: 2 }}>
                 {s.kind === "condition" && <label className="row small faint" style={{ marginRight: 8 }}><input type="checkbox" checked={s.negate} onChange={(e) => setStep(i, { ...s, negate: e.target.checked })} />NOT</label>}
                 <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} icon={<I.arrowUp />} />

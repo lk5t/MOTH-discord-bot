@@ -8,12 +8,13 @@ import {
   getDb, getGuildConfig, publishEvent, ticketPanels, tickets, ticketTranscripts, scheduledJobs,
   type TicketCategoryDef, type EmbedData,
 } from "@moth/core";
-import { brandEmbed, BRAND, toApiEmbed, ok, fail } from "../lib/embeds.js";
+import { brandEmbed, clip, stats, BRAND, toApiEmbed, ok, fail } from "../lib/embeds.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { sendLog } from "../lib/logs.js";
 import { respond } from "../lib/util.js";
 import { log } from "../context.js";
 import { fireAutomations } from "./automation.js";
+import { panelArt } from "./cards.js";
 import { assistOnOpen, learnFromTicket } from "./ticketAssistant.js";
 import { askRating, ticketMessage, ticketOpened } from "./auto.js";
 
@@ -36,12 +37,13 @@ export async function publishPanel(guild: Guild, panelId: string): Promise<{ cha
     ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId(cid("ticket", "open", panel.id)).setPlaceholder("Choose a ticket category…")
         .addOptions(cats.slice(0, 25).map((c) => ({ label: c.label.slice(0, 100), value: c.id, description: c.description?.slice(0, 100), emoji: c.emoji || undefined }))))]
     : [new ActionRowBuilder<ButtonBuilder>().addComponents(cats.map((c) => { const b = new ButtonBuilder().setCustomId(cid("ticket", "open", panel.id, c.id)).setLabel(c.label.slice(0, 80)).setStyle(ButtonStyle.Secondary); if (c.emoji) b.setEmoji(c.emoji); return b; }))];
+  const art = await panelArt(embed, !!guild.members.me && channel.permissionsFor(guild.members.me).has(PermissionFlagsBits.AttachFiles), "How can we help?", "SUPPORT   /   PRIVATE TICKETS");
   let message: Message | null = null;
   if (panel.messageId) {
     message = await channel.messages.fetch(panel.messageId).catch(() => null);
-    if (message) await message.edit({ embeds: [embed], components });
+    if (message) await message.edit({ ...art, attachments: [], components });
   }
-  if (!message) message = await channel.send({ embeds: [embed], components });
+  if (!message) message = await channel.send({ ...art, components });
   await db.update(ticketPanels).set({ messageId: message.id, updatedAt: new Date() }).where(eq(ticketPanels.id, panel.id));
   return { channelId: channel.id, messageId: message.id };
 }
@@ -164,7 +166,11 @@ export async function closeTicket(actor: GuildMember, ticketId: string, reason?:
     void learnFromTicket(guild, t, messages).catch((err) => log.warn({ err }, "ticket learning failed"));
     await db.insert(ticketTranscripts).values({ ticketId: t.id, html, messageCount: count });
     const file = () => new AttachmentBuilder(Buffer.from(html, "utf8"), { name: `ticket-${t.number}.html` });
-    const summary = brandEmbed(`Ticket #${t.number} closed`, `**Category:** ${t.categoryLabel}\n**Opened by:** <@${t.openerId}>\n**Closed by:** <@${actor.id}>\n**Claimed by:** ${t.claimedById ? `<@${t.claimedById}>` : "—"}\n**Reason:** ${reason ?? "—"}\n**Messages:** ${count}`, BRAND.info).setTimestamp();
+    const summary = brandEmbed(`🔒 Ticket #${t.number} closed`, t.categoryLabel ?? "Support", BRAND.info)
+      .addFields(stats(["Opened by", `<@${t.openerId}>`], ["Claimed by", t.claimedById ? `<@${t.claimedById}>` : "Unclaimed"],
+        ["Closed by", `<@${actor.id}>`]))
+      .addFields({ name: "Messages", value: String(count) }, { name: "Reason", value: clip(reason || "No reason provided", 1024) })
+      .setTimestamp();
     if (cfg.tickets.transcriptChannelId) {
       const tc = await guild.channels.fetch(cfg.tickets.transcriptChannelId).catch(() => null);
       if (tc?.isTextBased() && "send" in tc) await tc.send({ embeds: [summary], files: [file()] }).catch(() => undefined);

@@ -6,31 +6,13 @@ import { cid } from "./types.js";
 import { brandEmbed, ok, fail, BRAND } from "../lib/embeds.js";
 import { createBackup, restoreMothConfig } from "../modules/backups.js";
 import { publishVerification } from "../modules/welcome.js";
-import { env } from "../env.js";
-import { runtime } from "../context.js";
+import { moth } from "./centre.js";
 import { hasAccess } from "../lib/permissions.js";
 import { respond } from "../lib/util.js";
 
 const MODULES = { welcome: "Welcome messages", goodbye: "Goodbye messages", autorole: "Auto-roles", verification: "Verification", automod: "Auto-moderation", security: "Anti-raid security", tickets: "Tickets", leveling: "Leveling", economy: "Economy", achievements: "Achievements", ai: "AI assistant" } as const;
 
-export const adminCommands: SlashCommand[] = [
-  {
-    data: new SlashCommandBuilder().setName("moth").setDescription("About MOTH, status and dashboard link").toJSON(),
-    async execute(i) {
-      const c = i.client;
-      const cfg = await getGuildConfig(i.guildId);
-      const enabled = (Object.keys(MODULES) as (keyof typeof MODULES)[]).filter((k) => (cfg[k] as { enabled: boolean }).enabled).map((k) => MODULES[k]);
-      await i.reply({
-        embeds: [brandEmbed("🦋 MOTH", "AI-powered server management — architecture, moderation, security, tickets, automation and community.")
-          .addFields(
-            { name: "Latency", value: `${c.ws.ping}ms`, inline: true }, { name: "Uptime", value: `<t:${Math.floor(runtime.startedAt.getTime() / 1000)}:R>`, inline: true }, { name: "Servers", value: `${c.guilds.cache.size}`, inline: true },
-            { name: "Enabled here", value: enabled.join(" · ") || "Nothing yet — try `/architect` or the dashboard" },
-          )],
-        components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open dashboard").setURL(`${env.DASHBOARD_URL.replace(/\/$/, "")}/dashboard/${i.guildId}`))],
-        ephemeral: true,
-      });
-    },
-  },
+export const adminCommands: SlashCommand[] = [moth,
   {
     data: new SlashCommandBuilder().setName("config").setDescription("Configure MOTH").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false)
       .addSubcommand((s) => s.setName("module").setDescription("Enable or disable a module")

@@ -38,3 +38,22 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: NodeJS.Proces
 export function ownerIds(env: Pick<BaseEnv, "MOTH_OWNER_IDS">): Set<string> {
   return new Set(env.MOTH_OWNER_IDS.split(",").map((s) => s.trim()).filter(Boolean));
 }
+
+/** The host port is public for direct HTTP installs. HTTPS terminates at the proxy. */
+export const dashboardFields = {
+  DASHBOARD_PORT: z.coerce.number().int().min(1).max(65535).default(29468),
+  DASHBOARD_URL: z.string().url().default("http://localhost:29468").refine(value => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+      && /^\/+$/.test(url.pathname) && !url.search && !url.hash;
+  }, "Expected an HTTP(S) dashboard origin without a path"),
+};
+
+export function dashboardOrigin<T extends { DASHBOARD_URL: string; DASHBOARD_PORT: number }>(config: T): T {
+  const url = new URL(config.DASHBOARD_URL);
+  if (url.protocol === "http:") url.port = String(config.DASHBOARD_PORT);
+  return { ...config, DASHBOARD_URL: url.origin };
+}
+
+export const discordCallback = (origin: string) => new URL("/api/auth/callback", origin).href;

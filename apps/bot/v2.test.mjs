@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { banner } from "./dist/modules/cards.js";
+
+Object.assign(process.env, {NODE_ENV:"test", DISCORD_TOKEN:"0".repeat(60),DISCORD_CLIENT_ID:"1234",
+  MOTH_ENCRYPTION_KEY:"x".repeat(40), INTERNAL_API_SECRET:"y".repeat(30),DATABASE_URL:"postgres://localhost/test"});
+const {countAction} = await import("./dist/modules/security.js");
+
+test("anti-nuke ignores duplicates, other actors and stale audit entries",()=>{
+  const add=(actor,id,time)=>countAction(actor,id,time,5000,2,10000);
+  assert.equal(add("a","1",9900),false);
+  assert.equal(add("a","1",9900),false);
+  assert.equal(add("b","2",9900),false);
+  assert.equal(add("a","3",2000),false);
+  assert.equal(add("a","4",9800),true);
+  assert.equal(add("a","5",9800),false);
+});
+test("generated banner is a 960 by 220 PNG",async()=>{
+  const {attachment:data}=await banner("Night Owl","ACHIEVEMENT UNLOCKED","#dc143c");
+  assert.equal(data.toString("ascii",1,4),"PNG");
+  assert.equal(data.readUInt32BE(16),960);
+  assert.equal(data.readUInt32BE(20),220);
+});
+test("built-in commands have unique names and fit Discord registration",async()=>{
+  const {commands}=await import("./dist/commands/index.js");
+  assert.equal(new Set(commands.map(c=>c.data.name)).size,commands.length);
+  assert.ok(commands.length<=100);
+  assert.ok(!commands.some(c=>["recap","season"].includes(c.data.name)));
+  assert.deepEqual(commands.find(c=>c.data.name==="profile").data.options.map(o=>o.name),["user"]);
+});
+test("shortcuts stay on one card and only show relevant controls",async()=>{
+  const {quickPanel}=await import("./dist/commands/centre.js");
+  const render=(role,enabled)=>quickPanel("200",role,enabled,enabled).components[0].toJSON().components;
+  const basic=render("member",false);
+  assert.equal(basic.length,1);
+  assert.doesNotMatch(basic[0].content,/rank|ask|history/);
+  assert.match(render("member",true)[0].content,/rank/);
+  assert.match(render("moderator",true)[0].content,/history/);
+  assert.equal(render("moderator",true).length,1);
+  assert.equal(render("admin",true)[1].components[0].label,"Dashboard");
+});
+test("command links are scoped to each guild",async()=>{
+  const {saveCommands,shortcuts}=await import("./dist/lib/shortcuts.js");
+  saveCommands("1",[{name:"case",type:1,id:"987"}]);
+  assert.equal(shortcuts("1","`/case view`"),"</case view:987>");
+  assert.equal(shortcuts("2","`/case view`"),"`/case view`");
+});
+
+test("panel images respect custom art and attachment permissions", async () => {
+  const {panelArt}=await import("./dist/modules/cards.js");
+  const custom={title:"Support", image:{url:"https://example.org/custom.png"}};
+  assert.deepEqual(await panelArt(custom,true,"Help","Tickets"),{embeds:[custom]});
+  assert.deepEqual(await panelArt({title:"Info"},false,"Info","Roles"),{embeds:[{title:"Info"}]});
+  const panel=await panelArt({title:"Info"},true,"Info","Roles");
+  assert.equal(panel.embeds[0].image.url,"attachment://"+panel.files[0].name);
+  assert.ok(panel.files[0].attachment.length>60000,"the illustrated background should be present");
+});

@@ -173,7 +173,7 @@ export function Sticky({ c, cfg }: P) {
   return <div className="stack" style={{ gap: 16 }}>
     <Card title="Sticky messages" subtitle="A message that always stays at the bottom of a channel — perfect for rules, formats or links. MOTH re-posts it after new messages.">
       <div className="row"><div className="grow"><ChannelSelect value={add} onChange={setAdd} placeholder="Choose a channel…" /></div>
-        <Button variant="primary" icon={<I.plus />} disabled={!add || list.some((r) => r.channelId === add)} onClick={() => { cfg.set("sticky", [...list, { channelId: add!, every: 4, message: { embed: { title: "📌 Channel rules", description: "Keep it on topic and be kind.", color: "#DC143C" } } }]); setAdd(null); }}>Add sticky</Button></div>
+        <Button variant="primary" icon={<I.plus />} disabled={!add || list.some((r) => r.channelId === add)} onClick={() => { cfg.set("sticky", [...list, { channelId: add!, every: 4, message: { embed: { title: "📌 Channel rules", description: "Keep it on topic and be kind.", color: "#C9ACFF" } } }]); setAdd(null); }}>Add sticky</Button></div>
     </Card>
     {!list.length ? <Card><Empty title="No sticky messages" /></Card> : list.map((s, i) => <Card key={s.channelId} title={names.channel(s.channelId)} actions={<Button size="sm" variant="ghost" icon={<I.trash />} onClick={() => cfg.set("sticky", list.filter((_, j) => j !== i))} />}>
       <Field label="Re-post after this many new messages"><NumberInput value={s.every} min={1} max={50} onChange={(v) => put(i, { every: v })} /></Field>

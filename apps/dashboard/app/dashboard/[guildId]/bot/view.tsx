@@ -108,7 +108,7 @@ function Posts() {
   const [edit, setEdit] = useState<Post | null>(null);
   const [mode, setMode] = useState<"repeat" | "once">("repeat");
   const [time, setTime] = useState("18:00"); const [days, setDays] = useState<number[]>([5]);
-  const blank = (): Post => ({ name: "Weekly announcement", channelId: null, message: { embed: { title: "📣 Announcement", description: "Write your message here.", color: "#DC143C" } }, cron: null, runAt: null, timezone: cfg.config?.general.timezone ?? "UTC", pingRoleId: null, enabled: true });
+  const blank = (): Post => ({ name: "Weekly announcement", channelId: null, message: { embed: { title: "📣 Announcement", description: "Write your message here.", color: "#C9ACFF" } }, cron: null, runAt: null, timezone: cfg.config?.general.timezone ?? "UTC", pingRoleId: null, enabled: true });
   async function save() {
     if (!edit) return;
     const [h, m] = time.split(":").map(Number);

@@ -70,7 +70,7 @@ export function Heatmap({ cells }: { cells: { dow: number; h: number; n: number 
   return (
     <div className="heat">
       <div />{Array.from({ length: 24 }, (_, h) => <div key={h} style={{ textAlign: "center" }}>{h % 6 === 0 ? h : ""}</div>)}
-      {grid.map((row, d) => [<div key={`l${d}`}>{days[d]}</div>, ...row.map((v, h) => <div key={`${d}-${h}`} className="c" title={`${days[d]} ${h}:00 UTC — ${v} messages`} style={{ background: v ? `rgba(220,20,60,${0.12 + 0.88 * (v / max)})` : undefined }} />)])}
+      {grid.map((row, d) => [<div key={`l${d}`}>{days[d]}</div>, ...row.map((v, h) => <div key={`${d}-${h}`} className="c" title={`${days[d]} ${h}:00 UTC — ${v} messages`} style={{ background: v ? `rgba(201,172,255,${0.12 + 0.88 * (v / max)})` : undefined }} />)])}
     </div>
   );
 }

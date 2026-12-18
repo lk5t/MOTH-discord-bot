@@ -2,7 +2,7 @@ import { EmbedBuilder, type APIEmbed, type BaseMessageOptions, type Guild, type 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ARCHETYPES, getGuildConfig, hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
 
-export const BRAND = { crimson: 0xdc143c, dark: 0x111111, success: 0x22c55e, warning: 0xf59e0b, danger: 0xdc143c, info: 0x3f3f46 };
+export const BRAND = { lilac: 0xc9acff, crimson: 0xdc143c, dark: 0x111111, success: 0x22c55e, warning: 0xf59e0b, danger: 0xdc143c, info: 0x3f3f46 };
 
 /**
  * Per-server branding: everything MOTH sends while handling a server's event
@@ -17,7 +17,8 @@ const themes = new Map<string, { accent: number; brand: boolean }>();
 export async function primeTheme(guildId: string): Promise<{ before: number | undefined; after: number }> {
   const before = themes.get(guildId)?.accent;
   const cfg = await getGuildConfig(guildId).catch(() => null);
-  const after = hexToInt(cfg?.general.accentColor) ?? BRAND.crimson;
+  const saved = hexToInt(cfg?.general.accentColor);
+  const after = saved == null || saved === BRAND.crimson ? BRAND.lilac : saved;
   themes.set(guildId, { accent: after, brand: cfg?.general.brandFooter ?? true });
   return { before, after };
 }
@@ -26,7 +27,7 @@ export const followsAccent = (c: number | null | undefined, previous?: number) =
 export const accentOf = (guildId: string) => themes.get(guildId)?.accent;
 function themeOf(guild: Themable) {
   const t = themes.get(guild.id);
-  if (!t) { void primeTheme(guild.id); return { accent: BRAND.crimson }; }
+  if (!t) { void primeTheme(guild.id); return { accent: BRAND.lilac }; }
   return { accent: t.accent, footer: t.brand ? { text: guild.name.slice(0, 2048), iconURL: guild.iconURL() ?? undefined } : undefined };
 }
 /** Runs `fn` with the server's branding (sync — used around every Discord event). */
@@ -37,10 +38,10 @@ export async function withTheme<T>(guild: Themable | null | undefined, fn: () =>
   if (guild && !themes.has(guild.id)) await primeTheme(guild.id);
   return runThemed(guild, fn);
 }
-export const accentColor = () => theme.getStore()?.accent ?? BRAND.crimson;
+export const accentColor = () => theme.getStore()?.accent ?? BRAND.lilac;
 
 /** MOTH's built-in colours — swapped for the server's accent on the way out. Colours owners picked themselves are kept. */
-const SYSTEM_COLOURS = new Set([BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31,
+const SYSTEM_COLOURS = new Set([BRAND.lilac, BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31,
   // Colours older Architect designs used per kind of server (now they follow the accent too).
   ...ARCHETYPES.map((a) => hexToInt(a.color)).filter((c): c is number => c !== undefined)]);
 const tokenGuild = new Map<string, { guildId: string; at: number }>();
@@ -82,18 +83,27 @@ function recolour(route: string, body: Record<string, unknown>, channels: Map<st
   }
 }
 
+/** Keep truncation visible and avoid splitting an emoji's surrogate pair. */
+export function clip(text: string, limit: number) {
+  return text.length <= limit ? text : text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd() + "…";
+}
+
+export function stats(...items: [string, string | number][]) {
+  return items.map(([name, value]) => ({ name, value: clip(value.toLocaleString("en-US") || "—", 1024), inline: true }));
+}
+
 export function brandEmbed(title?: string, description?: string, color?: number): EmbedBuilder {
   const e = new EmbedBuilder().setColor(color ?? accentColor());
   const f = theme.getStore()?.footer;
   if (f) e.setFooter(f);
-  if (title) e.setTitle(title.slice(0, 256));
-  if (description) e.setDescription(description.slice(0, 4096));
+  if (title) e.setTitle(clip(title, 256));
+  if (description) e.setDescription(clip(description, 4096));
   return e;
 }
 
 export const ok = (d: string) => brandEmbed(undefined, `✅ ${d}`, BRAND.success);
-export const fail = (d: string) => brandEmbed(undefined, `❌ ${d}`, BRAND.danger);
-export const info = (d: string) => brandEmbed(undefined, d, BRAND.info);
+export const fail = (d: string) => brandEmbed(undefined, `⚠️ ${d}`, BRAND.danger);
+export const info = (d: string) => brandEmbed(undefined, `ℹ️ ${d}`, BRAND.info);
 
 export function toApiEmbed(e: EmbedData): APIEmbed {
   const out: APIEmbed = {};

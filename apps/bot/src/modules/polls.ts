@@ -1,7 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Guild, type TextBasedChannel } from "discord.js";
 import { and, eq, lte } from "drizzle-orm";
 import { getDb, polls } from "@moth/core";
-import { brandEmbed, BRAND, ok, fail } from "../lib/embeds.js";
+import { brandEmbed, clip, stats, BRAND, ok, fail } from "../lib/embeds.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
 import { runtime } from "../context.js";
@@ -15,14 +15,21 @@ function tally(p: Poll) {
   return counts;
 }
 
-function pollEmbed(p: Poll) {
+export function pollEmbed(p: Poll) {
   const counts = tally(p); const total = counts.reduce((a, b) => a + b, 0);
+  const best = Math.max(0, ...counts);
+  const tied = counts.filter(n => n === best).length > 1;
   const lines = p.options.map((o, i) => {
     const pct = total ? Math.round((counts[i] / total) * 100) : 0;
     const bar = "█".repeat(Math.round(pct / 10)) + "░".repeat(10 - Math.round(pct / 10));
-    return `${LETTERS[i]} **${o}**\n\`${bar}\` ${pct}% (${counts[i]})`;
+    const result = p.ended && best && counts[i] === best ? (tied ? " · Tied" : " · Winner") : "";
+    return { name: clip(`${LETTERS[i]}  ${o}`, 240) + result, value: `\`${bar}\`  **${pct}%**  ·  ${counts[i]} vote${counts[i] === 1 ? "" : "s"}` };
   });
-  return brandEmbed(`📊 ${p.question}`, `${lines.join("\n\n")}\n\n${total} vote${total === 1 ? "" : "s"}${p.multiple ? " · multiple choice" : ""}${p.endsAt ? ` · ${p.ended ? "ended" : "ends"} <t:${Math.floor(p.endsAt.getTime() / 1000)}:R>` : ""}`, p.ended ? BRAND.info : undefined);
+  const state = p.ended ? "Final results" : "Live poll";
+  const timing = p.endsAt ? ` · ${p.ended ? "Ended" : "Ends"} <t:${Math.floor(p.endsAt.getTime() / 1000)}:R>` : "";
+  return brandEmbed(p.question, `**${state}**${timing}`, p.ended ? BRAND.info : undefined)
+    .addFields(lines)
+    .addFields(stats(["Voters", Object.keys(p.votes).length], ["Votes", total], ["Choice", p.multiple ? "Multiple" : "Single"]));
 }
 function rows(p: Poll) {
   const out: ActionRowBuilder<ButtonBuilder>[] = [];

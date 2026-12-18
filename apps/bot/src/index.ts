@@ -10,7 +10,7 @@ import { scheduleGuildCommandSync, syncAllCommands, syncGuildCommands } from "./
 import { startInternalApi } from "./internal/api.js";
 import { analytics } from "./modules/analytics.js";
 import { checkMessage } from "./modules/automod.js";
-import { onMemberJoin as securityJoin, relaxOldSecurityDefaults, trackDestructive } from "./modules/security.js";
+import { onMemberJoin as securityJoin, relaxOldSecurityDefaults, trackDestructive, monitorRole } from "./modules/security.js";
 import { onJoin, onLeave } from "./modules/welcome.js";
 import { handleMessageXp } from "./modules/leveling.js";
 import { fireAutomations, invalidateAutomations, startScheduledAutomations } from "./modules/automation.js";
@@ -85,7 +85,11 @@ const register = async (g: { id: string; name: string; icon: string | null; owne
 
 client.once(Events.ClientReady, async (c) => {
   log.info({ user: c.user.tag, guilds: c.guilds.cache.size }, "connected to Discord");
-  for (const g of c.guilds.cache.values()) await register(g);
+  for (const g of c.guilds.cache.values()) {
+    await register(g);
+    const me = g.members.me;
+    if (me && !me.permissions.has("ViewAuditLog")) log.warn({guild:g.id},"Missing View Audit Log: anti-nuke attribution unavailable");
+  }
   // Mark guilds MOTH was removed from while offline.
   const ids = [...c.guilds.cache.keys()];
   if (ids.length) await getDb().update(guilds).set({ active: false }).where(sql`${guilds.id} not in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
@@ -238,10 +242,15 @@ client.on(Events.ChannelDelete, (ch) => {
   void onTempVoiceDeleted(ch.id);
   serverLogs.logChannel(ch, "deleted");
   if ("guild" in ch && ch.guild) scheduleAutopilot(ch.guild, `#${"name" in ch ? ch.name : "channel"} was deleted`);
-  if ("guild" in ch && ch.guild) void trackDestructive(ch.guild, "channel", AuditLogEvent.ChannelDelete);
 });
-client.on(Events.GuildRoleDelete, (role) => { serverLogs.logRole(role, "deleted"); void trackDestructive(role.guild, "role", AuditLogEvent.RoleDelete); });
-client.on(Events.GuildBanAdd, (ban) => { serverLogs.logBan(ban, true); void trackDestructive(ban.guild, "ban", AuditLogEvent.MemberBanAdd); });
+client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+  const kind = entry.action === AuditLogEvent.ChannelDelete ? "channel"
+    : entry.action === AuditLogEvent.RoleDelete ? "role"
+    : entry.action === AuditLogEvent.MemberBanAdd ? "ban" : null;
+  if (kind && entry.executorId) void trackDestructive(guild, kind, entry.executorId, entry.id, entry.createdTimestamp).catch(autoLogError);
+});
+client.on(Events.GuildRoleDelete, role => serverLogs.logRole(role, "deleted"));
+client.on(Events.GuildBanAdd, ban => serverLogs.logBan(ban, true));
 client.on(Events.GuildBanRemove, (ban) => serverLogs.logBan(ban, false));
 client.on(Events.ChannelCreate, (ch) => {
   serverLogs.logChannel(ch, "created");
@@ -258,7 +267,7 @@ client.on(Events.ChannelUpdate, (a, b) => {
 client.on(Events.ChannelDelete, (ch) => { if ("guild" in ch && ch.guild) scheduleGate(ch.guild, "a channel was deleted", 5000); });
 client.on(Events.GuildRoleDelete, (role) => scheduleGate(role.guild, `role ${role.name} was deleted`, 5000));
 client.on(Events.GuildRoleCreate, (role) => serverLogs.logRole(role, "created"));
-client.on(Events.GuildRoleUpdate, (a, b) => { serverLogs.logRoleUpdate(a, b); void everyoneGuard(a, b).catch(autoLogError); });
+client.on(Events.GuildRoleUpdate, (a, b) => { serverLogs.logRoleUpdate(a, b); void monitorRole(a,b).catch(autoLogError); void everyoneGuard(a, b).catch(autoLogError); });
 client.on(Events.WebhooksUpdate, (ch) => void webhookGuard(ch as never).catch(autoLogError));
 client.on(Events.GuildScheduledEventUpdate, (a, b) => void eventStarted(a, b).catch(autoLogError));
 client.on(Events.InviteCreate, (inv) => serverLogs.onInviteCreate(inv));

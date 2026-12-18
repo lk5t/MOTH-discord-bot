@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, type Guild, type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
 import { and, eq } from "drizzle-orm";
 import { getDb, roleMenus, type EmbedData } from "@moth/core";
+import { panelArt } from "./cards.js";
 import { toApiEmbed, ok, fail } from "../lib/embeds.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
@@ -24,7 +25,8 @@ export async function publishRoleMenu(guild: Guild, menuId: string): Promise<{ m
           .addOptions(opts.slice(0, 25).map((o) => ({ label: o.label.slice(0, 100), value: o.roleId, description: o.description?.slice(0, 100), emoji: o.emoji || undefined }))))]
       : [];
   let msg = menu.messageId ? await ch.messages.fetch(menu.messageId).catch(() => null) : null;
-  if (msg) await msg.edit({ embeds: [embed], components }); else msg = await ch.send({ embeds: [embed], components });
+  const art = await panelArt(embed, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Choose your roles", "COMMUNITY   /   ROLES");
+  if (msg) await msg.edit({ ...art, attachments: [], components }); else msg = await ch.send({ ...art, components });
   if (menu.style === "reactions") for (const o of opts) if (o.emoji) await msg.react(o.emoji).catch(() => undefined);
   await db.update(roleMenus).set({ messageId: msg.id, updatedAt: new Date() }).where(eq(roleMenus.id, menu.id));
   return { messageId: msg.id };

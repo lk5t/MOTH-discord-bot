@@ -1,6 +1,7 @@
 import type { GuildMember, TextBasedChannel } from "discord.js";
 import { and, eq, sql } from "drizzle-orm";
 import { ACHIEVEMENTS, economyAccounts, getDb, getGuildConfig, giveaways, memberLevels, userAchievements } from "@moth/core";
+import { banner, cardAccent } from "./cards.js";
 import { brandEmbed } from "../lib/embeds.js";
 
 const lastCheck = new Map<string, number>();
@@ -25,7 +26,16 @@ export async function checkAchievements(member: GuildMember, channel: TextBasedC
   if (!unlocked.length) return [];
   await db.insert(userAchievements).values(unlocked.map((a) => ({ guildId: member.guild.id, userId: member.id, key: a.key }))).onConflictDoNothing();
   if (cfg.achievements.announce && channel && "send" in channel) {
-    await channel.send({ content: `<@${member.id}>`, embeds: [brandEmbed("🏆 Achievement unlocked!", unlocked.map((a) => `${a.icon} **${a.name}** — ${a.description}`).join("\n"))], allowedMentions: { users: [member.id] } }).catch(() => undefined);
+    const embed = brandEmbed("🏆 Achievement unlocked!", unlocked.map(a=>`${a.icon} **${a.name}** — ${a.description}`).join("\n"));
+    const art = await banner(unlocked[0].name,"ACHIEVEMENT UNLOCKED",cardAccent(cfg)).catch(()=>null);
+    const payload = {content:`<@${member.id}>`,allowedMentions:{users:[member.id]}};
+    if (art) {
+      embed.setImage("attachment://moth.png");
+      const sent = await channel.send({...payload,embeds:[embed],files:[art]}).catch(()=>null);
+      if (sent) return unlocked.map(a=>a.key);
+      embed.setImage(null);
+    }
+    await channel.send({...payload,embeds:[embed]}).catch(()=>undefined);
   }
   return unlocked.map((a) => a.key);
 }

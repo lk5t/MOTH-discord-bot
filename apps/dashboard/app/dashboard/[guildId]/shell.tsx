@@ -21,11 +21,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
   const [switcher, setSwitcher] = useState(false);
   const [live, setLive] = useState(false);
   const guildsQ = useApi<{ guilds: { id: string; name: string; icon: string | null; inGuild: boolean; level: string }[] }>("/api/me");
-  // The dashboard takes on the server's brand colour.
-  const themeQ = useApi<{ config: { general: { accentColor: string } } }>(`/api/guilds/${guild.id}/config`);
-  const accent = themeQ.data?.config.general.accentColor;
-  const accentStyle = accent && /^#[0-9a-f]{6}$/i.test(accent) ? ({ ["--crimson" as string]: accent, ["--crimson-2" as string]: accent, ["--crimson-dim" as string]: `${accent}24`, ["--crimson-glow" as string]: `${accent}59` } as React.CSSProperties) : undefined;
-
+  // Keep dashboard contrast independent of user-selected Discord embed colours.
   const page = path.split("/")[3] || "overview";
   const area = areaOf(page);
   const allowed = useMemo(() => new Set(nav.map((n) => n.key)), [nav]);
@@ -48,7 +44,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
 
   return (
     <GuildProvider guildId={guild.id} level={level}>
-      <div className="shell" style={accentStyle}>
+      <div className="shell">
         <aside className="sidebar">
           <Link href="/dashboard" className="brand"><span className="brand-mark"><MothMark /></span>MOTH</Link>
           <div className="srv-switch">
@@ -90,7 +86,7 @@ export function Shell({ guild, user, level, nav, children }: { guild: { id: stri
         </div>
 
         <nav className="bottom-nav">
-          {areas.map((a) => { const Icon = iconOf(a.icon); return <Link key={a.key} href={href((a.pages.find((p) => !p.hidden) ?? a.pages[0]).key)} className={a.key === area.key ? "on" : ""}><Icon /><span>{a.label}</span></Link>; })}
+          {areas.map((a) => { const Icon = iconOf(a.icon); return <Link key={a.key} href={href((a.pages.find((p) => !p.hidden) ?? a.pages[0]).key)} className={a.key === area.key ? "on" : ""}><Icon /><span>{a.key==="pull" ? "Backups" : a.key==="community" ? "Social" : a.label}</span></Link>; })}
         </nav>
         <CommandPalette guildId={guild.id} allowed={allowed} open={palette} onClose={closePalette} />
       </div>

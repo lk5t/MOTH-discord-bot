@@ -1,12 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { baseEnvSchema } from "@moth/core";
+import { baseEnvSchema, dashboardFields, dashboardOrigin } from "@moth/core";
 
 const schema = baseEnvSchema.extend({
   DISCORD_CLIENT_ID: z.string().min(1),
   DISCORD_CLIENT_SECRET: z.string().min(1),
-  DASHBOARD_URL: z.string().url().default("http://localhost:3000"),
-});
+  ...dashboardFields,
+}).transform(dashboardOrigin);
 
 let cached: z.infer<typeof schema> | null = null;
 /** Lazily validated so `next build` works without runtime secrets. */

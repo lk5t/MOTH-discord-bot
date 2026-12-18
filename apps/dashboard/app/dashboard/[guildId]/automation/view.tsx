@@ -136,7 +136,7 @@ export function Welcome() {
   );
 }
 
-const blankMenu = (): Menu => ({ name: "Notification roles", channelId: null, style: "buttons", mode: "toggle", embed: { title: "🔔 Pick your roles", description: "Click a button to toggle a role.", color: "#DC143C" }, options: [], requiredRoleIds: [] });
+const blankMenu = (): Menu => ({ name: "Notification roles", channelId: null, style: "buttons", mode: "toggle", embed: { title: "🔔 Pick your roles", description: "Click a button to toggle a role.", color: "#C9ACFF" }, options: [], requiredRoleIds: [] });
 
 function Menus() {
   const { guildId } = useGuild();

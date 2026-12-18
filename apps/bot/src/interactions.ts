@@ -38,7 +38,13 @@ async function handle(i: Interaction): Promise<void> {
         await respondError(i, `You need **${required}** access to use this command.`);
         return;
       }
-      await cmd.execute(i);
+      const start = performance.now();
+      try {
+        await cmd.execute(i);
+      } finally {
+        const ms = performance.now() - start;
+        if (ms > 2500) log.warn({ guild:i.guildId, command:i.commandName, ms }, "slow command");
+      }
       return;
     }
     if (i.isMessageContextMenuCommand()) {
@@ -54,6 +60,9 @@ async function handle(i: Interaction): Promise<void> {
     }
   } catch (err) {
     log.error({ err, type: i.type, guild: i.guildId }, "interaction failed");
-    await respondError(i, `Something went wrong: ${(err as Error).message.slice(0, 200)}`);
+    const code = (err as {code?:number})?.code;
+    await respondError(i, code === 50013 || code === 50001
+      ? "I’m missing access. Check my role position and this channel’s permissions."
+      : "I couldn’t finish this request. Check what changed before trying again.");
   }
 }

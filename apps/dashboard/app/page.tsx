@@ -35,19 +35,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         <a className="btn sm" href={login}>Log in</a>
       </nav>
       <div className="hero">
-        <div className="row" style={{ justifyContent: "center", marginBottom: 24 }}>
-          <span className="brand-mark" style={{ width: 60, height: 60, borderRadius: 18 }}><MothMark size={36} /></span>
-        </div>
-        <h1>Your Discord server,<br /><em>set up and protected</em> for you.</h1>
-        <p>MOTH builds your server, keeps it safe and runs the busywork — so you can focus on your community.</p>
+        <div className="landing-art">
+        <h1>Your Discord server,<br /><em>your way.</em></h1>
+        <p>Design channels, manage tickets and protect your community with MOTH.</p>
         {error && <div className="chip crim" style={{ marginBottom: 18 }}>{ERRORS[error] ?? "Login didn't work. Please try again."}</div>}
-        <div className="row" style={{ justifyContent: "center" }}>
+        <div className="row">
           <a className="btn primary discord-btn" href={login}>
             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.4 18.4 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9 0 13.6.3 18.1a19.9 19.9 0 0 0 6 3l1.3-2.1a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.1 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.7-13.7ZM8.5 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Zm7 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Z" /></svg>
             Log in with Discord
           </a>
         </div>
-        <div className="small faint" style={{ marginTop: 12 }}>Free · nothing to install · MOTH never sees your password</div>
+        <div className="small faint" style={{ marginTop: 12 }}>MOTH never sees your Discord password.</div>
+        </div>
 
         <div className="steps">{STEPS.map(([n, t, d]) => <div key={n} className="step"><span className="step-n">{n}</span><div><b>{t}</b><div className="small muted">{d}</div></div></div>)}</div>
 

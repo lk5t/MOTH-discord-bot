@@ -52,9 +52,9 @@ async function startWith(i: ChatInputCommandInteraction<"cached">, mode: Session
 
 export const architectCommands: SlashCommand[] = [{
   data: new SlashCommandBuilder().setName("architect").setDescription("MOTH Architect — AI server design & editing").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false)
-    .addSubcommand((s) => s.setName("create").setDescription("Design this server from a description").addStringOption((o) => o.setName("description").setDescription("Describe the server you want").setRequired(true).setMaxLength(2000)))
+    .addSubcommand((s) => s.setName("create").setDescription("Design this server from a description").addStringOption((o) => o.setName("description").setDescription("Describe your server, or start with custom: for a layout without template extras").setRequired(true).setMaxLength(2000)))
     .addSubcommand((s) => s.setName("template").setDescription("Start from a built-in blueprint").addStringOption((o) => o.setName("template").setDescription("Template").setRequired(true).addChoices(...BUILTIN_TEMPLATES.map((t) => ({ name: t.name, value: t.id })))))
-    .addSubcommand((s) => s.setName("edit").setDescription("Quick edit with natural language").addStringOption((o) => o.setName("request").setDescription("e.g. Create a new gaming section").setRequired(true).setMaxLength(2000)))
+    .addSubcommand((s) => s.setName("edit").setDescription("Quick edit with natural language").addStringOption((o) => o.setName("request").setDescription("Try: add channels news, chat and clips in Games; make #news read-only").setRequired(true).setMaxLength(2000)))
     .addSubcommand((s) => s.setName("improve").setDescription("Analyse the server and recommend improvements").addStringOption((o) => o.setName("focus").setDescription("Optional focus, e.g. security").setMaxLength(500)))
     .addSubcommand((s) => s.setName("redesign").setDescription("Prepare a full structural & visual redesign").addStringOption((o) => o.setName("direction").setDescription("Describe the new direction").setMaxLength(2000)))
     .addSubcommand((s) => s.setName("history").setDescription("Recent Architect sessions"))
@@ -118,14 +118,23 @@ export const architectComponents: ComponentHandler = {
       const plan = s.plan as ArchitectPlan;
       await i.update({ embeds: [brandEmbed("🦋 Building…", "Taking a backup and applying changes. This can take a minute on large plans.", BRAND.info)], components: [] });
       let last = 0;
+      let progress: Promise<unknown> = Promise.resolve();
       try {
         const { result } = await applySession(i.guild, s, i.user.id, { approveDestructive: flag === "all" ? plan.ops.filter((o) => o.destructive).map((o) => o.id) : [] }, (d, t, desc) => {
-          if (Date.now() - last > 2500) { last = Date.now(); void i.editReply({ embeds: [brandEmbed("🦋 Building…", `${d}/${t} · ${desc}`, BRAND.info)] }).catch(() => undefined); }
+          if (Date.now() - last > 2500) {
+            last = Date.now();
+            const percent = Math.min(100, Math.max(0,Math.round(100*d/Math.max(1,t))));
+            const filled = Math.floor(percent/5);
+            const bar = "█".repeat(filled)+"░".repeat(20-filled);
+            progress = progress.then(()=>i.editReply({ embeds: [brandEmbed("🦋 Building your server",
+              `\`${bar}\`  **${percent}%**\n${d} of ${t} changes  ·  ${desc}`, BRAND.info)] })).catch(()=>undefined);
+          }
         });
+        await progress;
         const e = brandEmbed("✅ Architect changes applied", `**${result.completed.length}** changes applied, **${result.skipped.length}** skipped, **${result.errors.length}** failed.\nUse \`/architect rollback\` to undo.`, result.errors.length ? BRAND.warning : BRAND.success);
         if (result.errors.length) e.addFields({ name: "Errors", value: truncate(result.errors.map((x) => `• ${x.description}: ${x.error}`).join("\n"), 1024) });
         await i.editReply({ embeds: [e] }).catch(() => undefined);
-      } catch (err) { await i.editReply({ embeds: [fail(`Apply failed: ${(err as Error).message}`)] }).catch(() => undefined); }
+      } catch (err) { await progress; await i.editReply({ embeds: [fail(`Apply failed: ${(err as Error).message}`)] }).catch(() => undefined); }
       return;
     }
     if (action === "rollback" && i.isButton()) {

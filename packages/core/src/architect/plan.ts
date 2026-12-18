@@ -372,11 +372,11 @@ class Planner {
           if (changed) overwrites = merged;
         }
         if (Object.keys(diff).length || parentChanged || moveToNewParent || overwrites) {
-          const bits = [diff.name ? `rename → #${diff.name}` : "", parentChanged || moveToNewParent ? "move" : "", overwrites ? "permissions" : "", diff.topic !== undefined ? "topic" : "", diff.type ? `convert to ${diff.type}` : ""].filter(Boolean).join(", ");
+          const bits = [diff.name ? `rename → #${diff.name}` : "", parentChanged || moveToNewParent ? "move" : "", overwrites ? "permissions" : "", diff.topic !== undefined ? "topic" : "", diff.slowmode !== undefined ? `slowmode ${diff.slowmode}s` : "", diff.userLimit !== undefined ? `user limit ${diff.userLimit || "off"}` : "", diff.type ? `convert to ${diff.type}` : ""].filter(Boolean).join(", ");
           this.push({ kind: "channel.update", ref, channelId: existing.id, parent: parentChanged || moveToNewParent ? parentRef : undefined, data: diff, overwrites, destructive: false, description: `Update #${existing.name}${bits ? ` (${bits})` : ""}` });
         }
       } else {
-        this.push({ kind: "channel.create", ref, parent: parentRef, data, overwrites: own ?? catBase, destructive: false, description: `Create ${c.type === "text" ? "#" : c.type + " "}${c.name}${parentRef ? "" : " (no category)"}` });
+        this.push({ kind: "channel.create", ref, parent: parentRef, data, overwrites: own ?? catBase, destructive: false, description: `Create ${c.type === "text" ? "#" : c.type + " "}${c.name}${parentRef ? "" : " (no category)"}${c.userLimit ? ` · limit ${c.userLimit}` : ""}${c.slowmode ? ` · slowmode ${c.slowmode}s` : ""}${c.readOnly ? " · read-only" : ""}` });
       }
     };
 

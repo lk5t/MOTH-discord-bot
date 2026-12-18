@@ -142,7 +142,7 @@ export function ArchitectView() {
             </div>
             {(!session || session.status === "drafting") && (
               <div className="row mt" style={{ alignItems: "flex-end" }}>
-                <Textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={session ? "Refine the proposal… e.g. “add a music category and make verification captcha”" : "Describe what you want…"} rows={2} style={{ minHeight: 56 }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+                <Textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={session ? "Try: add 3 voice channels Studio in Music with limit 5" : "Describe your server, or start with custom: for an exact layout…"} rows={2} style={{ minHeight: 56 }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />
                 <Button variant="primary" onClick={() => send()} loading={busy} icon={<I.send />} style={{ height: 56 }}>Send</Button>
               </div>
             )}

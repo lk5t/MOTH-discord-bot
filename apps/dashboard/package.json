@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "predev": "npm run build -w @moth/core",
-    "dev": "next dev -p 3000",
+    "dev": "next dev -p 29468",
     "prebuild": "npm run build -w @moth/core",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "next start -p 29468",
     "pretypecheck": "npm run build -w @moth/core",
     "typecheck": "tsc --noEmit"
   },
