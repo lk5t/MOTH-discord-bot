@@ -37,7 +37,7 @@ type LiveHandler = (e: { type: string; guildId: string; data?: Record<string, un
 const sources = new Map<string, { es: EventSource; handlers: Set<LiveHandler> }>();
 
 /** Subscribes to the guild's live event stream (shared EventSource per guild). */
-export function useLive(guildId: string, types: string[] | "*", handler: LiveHandler) {
+export function useLive(guildId: string, types: string[] | "*", handler: LiveHandler, onStatus?: (s:"Connecting"|"Live"|"Reconnecting"|"Offline")=>void) {
   const ref = useRef(handler); ref.current = handler;
   const key = Array.isArray(types) ? types.join(",") : types;
   useEffect(() => {
@@ -49,15 +49,25 @@ export function useLive(guildId: string, types: string[] | "*", handler: LiveHan
       const dispatch = (ev: MessageEvent) => { try { const e = JSON.parse(ev.data); sources.get(guildId)?.handlers.forEach((h) => h(e)); } catch { /* ignore */ } };
       ["config.updated", "commands.updated", "automations.updated", "ticket.updated", "case.created", "security.event", "architect.updated", "analytics.tick", "member.joined", "member.left", "guild.updated", "rolemenu.updated", "ticketpanel.updated"].forEach((t) => es.addEventListener(t, dispatch));
     }
+    const stream=entry.es;
+    const status=()=>onStatus?.(stream.readyState===EventSource.OPEN ? "Live" : stream.readyState===EventSource.CLOSED ? "Offline" : "Reconnecting");
+    if (onStatus) {
+      if (stream.readyState===EventSource.CONNECTING) onStatus("Connecting");
+      else status();
+      stream.addEventListener("open",status);
+      stream.addEventListener("error",status);
+    }
     const wanted = key === "*" ? null : new Set(key.split(","));
     const h: LiveHandler = (e) => { if (!wanted || wanted.has(e.type)) ref.current(e); };
     entry.handlers.add(h);
     return () => {
+      stream.removeEventListener("open",status);
+      stream.removeEventListener("error",status);
       const en = sources.get(guildId); if (!en) return;
       en.handlers.delete(h);
       if (!en.handlers.size) { en.es.close(); sources.delete(guildId); }
     };
-  }, [guildId, key]);
+  }, [guildId, key, onStatus]);
 }
 
 export function useDebounced<T>(value: T, ms = 400): T {
