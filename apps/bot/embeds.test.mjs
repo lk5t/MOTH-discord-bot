@@ -35,3 +35,9 @@ test("ten long choices fit in one embed", () => {
   assert.equal(result.toJSON().fields.length, 13);
   assert.ok(result.length <= 6000);
 });
+
+test("voting instructions disappear when the poll closes",()=>{
+  assert.match(pollEmbed(poll).toJSON().description,/one or more/);
+  assert.match(pollEmbed({...poll,multiple:false}).toJSON().description,/Pick one option/);
+  assert.doesNotMatch(pollEmbed({...poll,ended:true}).toJSON().description,/undo/);
+});

@@ -1,9 +1,8 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Guild, type TextBasedChannel } from "discord.js";
 import { and, eq, lte } from "drizzle-orm";
 import { getDb, polls } from "@moth/core";
-import { brandEmbed, clip, stats, BRAND, ok, fail } from "../lib/embeds.js";
+import { brandEmbed, clip, stats, BRAND, fail } from "../lib/embeds.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
-import { respond } from "../lib/util.js";
 import { runtime } from "../context.js";
 
 type Poll = typeof polls.$inferSelect;
@@ -27,7 +26,7 @@ export function pollEmbed(p: Poll) {
   });
   const state = p.ended ? "Final results" : "Live poll";
   const timing = p.endsAt ? ` · ${p.ended ? "Ended" : "Ends"} <t:${Math.floor(p.endsAt.getTime() / 1000)}:R>` : "";
-  return brandEmbed(p.question, `**${state}**${timing}`, p.ended ? BRAND.info : undefined)
+  return brandEmbed(p.question, `**${state}**${timing}${p.ended ? "" : `\n${p.multiple ? "Pick one or more options" : "Pick one option"}. Press again to undo.`}`, p.ended ? BRAND.info : undefined)
     .addFields(lines)
     .addFields(stats(["Voters", Object.keys(p.votes).length], ["Votes", total], ["Choice", p.multiple ? "Multiple" : "Single"]));
 }
@@ -61,14 +60,25 @@ export const pollComponents: ComponentHandler = {
   async handle(i, [id, idxStr]) {
     const idx = Number(idxStr);
     const db = getDb();
-    const [p] = await db.select().from(polls).where(eq(polls.id, id));
-    if (!p || p.ended) return respond(i, { embeds: [fail("This poll has ended.")], ephemeral: true });
-    const mine = new Set(p.votes[i.user.id] ?? []);
-    if (mine.has(idx)) mine.delete(idx); else { if (!p.multiple) mine.clear(); mine.add(idx); }
-    const votes = { ...p.votes, [i.user.id]: [...mine] };
-    if (!mine.size) delete votes[i.user.id];
-    const [updated] = await db.update(polls).set({ votes }).where(eq(polls.id, p.id)).returning();
-    if (i.isButton()) await i.update({ embeds: [pollEmbed(updated)] });
-    else await respond(i, { embeds: [ok("Vote recorded.")], ephemeral: true });
+    if (!i.isButton()) return;
+    await i.deferUpdate();
+    const result = await db.transaction(async tx=>{
+      const [p] = await tx.select().from(polls).where(and(eq(polls.id,id),eq(polls.guildId,i.guildId))).for("update");
+      if (!p || p.ended || (p.endsAt && p.endsAt.getTime()<=Date.now())) return "This poll has ended.";
+      if (!Number.isInteger(idx) || idx<0 || idx>=p.options.length || (p.messageId && p.messageId!==i.message.id))
+        return "This choice is no longer available.";
+      const mine=new Set(p.votes[i.user.id] ?? []);
+      if (mine.has(idx)) mine.delete(idx);
+      else { if (!p.multiple) mine.clear(); mine.add(idx); }
+      const votes={...p.votes,[i.user.id]:[...mine]};
+      if (!mine.size) delete votes[i.user.id];
+      const [updated]=await tx.update(polls).set({votes}).where(eq(polls.id,p.id)).returning();
+      return updated;
+    });
+    if (typeof result==="string") {
+      await i.followUp({embeds:[fail(result)],ephemeral:true});
+      return;
+    }
+    await i.editReply({embeds:[pollEmbed(result)]});
   },
 };

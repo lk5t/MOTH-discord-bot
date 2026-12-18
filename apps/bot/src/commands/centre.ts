@@ -6,14 +6,15 @@ import { accessLevel, type AccessLevel } from "../lib/permissions.js";
 import { shortcuts } from "../lib/shortcuts.js";
 import type { SlashCommand } from "./types.js";
 
-export function quickPanel(id: string, level: AccessLevel, leveling: boolean, ai: boolean) {
+export function quickPanel(id: string, level: AccessLevel, leveling: boolean, ai: boolean, server = "MOTH") {
   const admin = level === "admin" || level === "owner";
-  const links = ["`/profile`", "`/server`"];
-  if (leveling) links.push("`/rank`");
-  if (ai) links.push("`/ask`");
-  const staff = admin || level === "moderator" ? "\n**Staff**   `/case view`  ·  `/history`" : "";
+  const links = ["**Explore**   `/profile`  ·  `/server`"];
+  if (leveling) links.push("**Progress**   `/rank`  ·  `/leaderboard`");
+  if (ai) links.push("**Ask MOTH**   `/ask`");
+  if (admin || level==="moderator") links.push("**Staff**   `/case view`  ·  `/history`");
+  if (admin) links.push("**Organise**   `/architect organize`");
   const card = new ContainerBuilder().setAccentColor(accentColor())
-    .addTextDisplayComponents(t => t.setContent(shortcuts(id, `## MOTH\n${links.join("  ·  ")}${staff}`)));
+    .addTextDisplayComponents(t => t.setContent(shortcuts(id, `## ${server}  ·  Shortcuts\n${links.join("\n")}`)));
   if (admin && /^https?:\/\//.test(env.DASHBOARD_URL)) {
     const dashboard = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Dashboard")
       .setURL(`${env.DASHBOARD_URL.replace(/\/$/, "")}/dashboard/${id}`);
@@ -27,6 +28,6 @@ export const moth: SlashCommand = {
   async execute(i) {
     await i.deferReply({ flags: MessageFlags.Ephemeral });
     const cfg = await getGuildConfig(i.guildId);
-    await i.editReply(quickPanel(i.guildId, await accessLevel(i.member), cfg.leveling.enabled, cfg.ai.enabled));
+    await i.editReply(quickPanel(i.guildId, await accessLevel(i.member), cfg.leveling.enabled, cfg.ai.enabled, i.guild.name));
   },
 };

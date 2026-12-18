@@ -55,7 +55,7 @@ async function onLevelUp(member: GuildMember, level: number, message: Message<tr
     if (toRemove.length) await member.roles.remove(toRemove.filter((r) => member.roles.cache.has(r)), "Level reward replaced").catch(() => undefined);
   }
   const text = renderTemplate(lv.announceMessage, templateContext({ member, guild: member.guild, vars: { level } }));
-  const card = cfg.cards.rank && lv.announce !== "off" ? await levelUpCard({ name: member.displayName, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), level, server: identity(member.guild), accent: cardAccent(cfg, member.guild.id) }).catch(() => null) : null;
+  const card = cfg.cards.images && cfg.cards.rank && lv.announce !== "off" ? await levelUpCard({ name: member.displayName, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), level, server: identity(member.guild), accent: cardAccent(cfg, member.guild.id) }).catch(() => null) : null;
   const payload = { content: text, allowedMentions: { users: [member.id] }, files: card ? [card] : [] };
   if (lv.announce === "same-channel" && message) await message.channel.send(payload).catch(() => undefined);
   else if (lv.announce === "channel" && lv.announceChannelId) {

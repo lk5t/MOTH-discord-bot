@@ -29,7 +29,7 @@ async function sendTo(guild: Guild, channelId: string | null, payload: Parameter
 export async function onJoin(member: GuildMember): Promise<void> {
   const cfg = await getGuildConfig(member.guild.id);
   if (cfg.welcome.enabled) {
-    await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member, cfg.cards.welcome && !member.user.bot);
+    await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member, cfg.cards.images && cfg.cards.welcome && !member.user.bot);
     if (cfg.welcome.dm.enabled && !member.user.bot) await member.send(messagePayload(cfg.welcome.dm.message, templateContext({ member, guild: member.guild }))).catch(() => undefined);
   }
   const gated = cfg.verification.enabled && !!cfg.verification.verifiedRoleId && member.guild.roles.cache.has(cfg.verification.verifiedRoleId);
@@ -62,8 +62,8 @@ export async function publishVerification(guild: Guild): Promise<string> {
   const payload = messagePayload(cfg.verification.message, templateContext({ guild }));
   const first = payload.embeds?.[0];
   const art = first && !("toJSON" in first)
-    ? await panelArt(first, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Verify access", "VERIFICATION", identity(guild), serverAccent(guild.id, cfg.general)) : {};
-  const msg = await ch.send({ ...payload, ...art, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify").setEmoji("✅").setStyle(ButtonStyle.Secondary))] });
+    ? await panelArt(first, cfg.cards.images && !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Verify access", "VERIFICATION", identity(guild), serverAccent(guild.id, cfg.general)) : {};
+  const msg = await ch.send({ ...payload, ...art, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify access").setStyle(ButtonStyle.Primary))] });
   return msg.id;
 }
 

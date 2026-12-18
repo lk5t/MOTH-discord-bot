@@ -27,8 +27,9 @@ export async function checkAchievements(member: GuildMember, channel: TextBasedC
   if (!unlocked.length) return [];
   await db.insert(userAchievements).values(unlocked.map((a) => ({ guildId: member.guild.id, userId: member.id, key: a.key }))).onConflictDoNothing();
   if (cfg.achievements.announce && channel && "send" in channel) {
-    const embed = brandEmbed("🏆 Achievement unlocked!", unlocked.map(a=>`${a.icon} **${a.name}** — ${a.description}`).join("\n"));
-    const art = await banner(unlocked[0].name,"ACHIEVEMENT UNLOCKED",cardAccent(cfg, member.guild.id), identity(member.guild)).catch(()=>null);
+    const embed = brandEmbed(unlocked.length===1 ? "🏆 Achievement unlocked" : `🏆 ${unlocked.length} achievements unlocked`, unlocked.map(a=>`${a.icon} **${a.name}** — ${a.description}`).join("\n"));
+    embed.setAuthor({name:member.displayName,iconURL:member.displayAvatarURL()});
+    const art = cfg.cards.images ? await banner(unlocked[0].name,"ACHIEVEMENT UNLOCKED",cardAccent(cfg, member.guild.id), identity(member.guild)).catch(()=>null) : null;
     const payload = {content:`<@${member.id}>`,allowedMentions:{users:[member.id]}};
     if (art) {
       embed.setImage("attachment://moth.png");

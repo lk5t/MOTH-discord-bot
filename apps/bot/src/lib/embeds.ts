@@ -3,7 +3,7 @@ import { serverAccent } from "./identity.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ARCHETYPES, getGuildConfig, hexToInt, renderMessage, type EmbedData, type MessageTemplate, type TemplateContext } from "@moth/core";
 
-export const BRAND = { lilac: 0xc9acff, crimson: 0xdc143c, dark: 0x111111, success: 0x22c55e, warning: 0xf59e0b, danger: 0xdc143c, info: 0x3f3f46 };
+export const BRAND = { lilac: 0xc9acff, crimson: 0xdc143c, dark: 0x111111, success: 0x16b886, warning: 0xffad32, danger: 0xf04452, info: 0x3f3f46 };
 
 /**
  * Per-server branding: everything MOTH sends while handling a server's event
@@ -41,7 +41,7 @@ export async function withTheme<T>(guild: Themable | null | undefined, fn: () =>
 export const accentColor = () => theme.getStore()?.accent ?? 0x64748b;
 
 /** MOTH's built-in colours — swapped for the server's accent on the way out. Colours owners picked themselves are kept. */
-const SYSTEM_COLOURS = new Set([BRAND.lilac, BRAND.crimson, BRAND.dark, BRAND.success, BRAND.warning, BRAND.info, 0x5865f2, 0x2b2d31,
+const SYSTEM_COLOURS = new Set([BRAND.lilac, BRAND.crimson, BRAND.dark, BRAND.info, 0x5865f2, 0x2b2d31,
   // Colours older Architect designs used per kind of server (now they follow the accent too).
   ...ARCHETYPES.map((a) => hexToInt(a.color)).filter((c): c is number => c !== undefined)]);
 const tokenGuild = new Map<string, { guildId: string; at: number }>();
@@ -95,7 +95,7 @@ export function stats(...items: [string, string | number][]) {
 export function brandEmbed(title?: string, description?: string, color?: number): EmbedBuilder {
   const e = new EmbedBuilder().setColor(color ?? accentColor());
   const f = theme.getStore()?.footer;
-  if (f) e.setFooter(f);
+  if (f && (title || (description?.length ?? 0)>140)) e.setFooter(f);
   if (title) e.setTitle(clip(title, 256));
   if (description) e.setDescription(clip(description, 4096));
   return e;

@@ -235,8 +235,9 @@ export async function banner(title:string, eyebrow:string, accent:string, server
 
 /** Only decorate panels with no custom artwork. Keep Discord's ordinary embed as the fallback. */
 export async function panelArt(embed:APIEmbed, canAttach:boolean, title:string, label:string, server?:Identity, accent?:number) {
-  if (!canAttach || embed.image) return { embeds:[embed] };
   const color=accent ?? serverAccent(server?.id ?? title);
+  if (accent!==undefined && (embed.color==null || [0xdc143c,0xc9acff].includes(embed.color))) embed={...embed,color};
+  if (!canAttach || embed.image) return { embeds:[embed] };
   const art = await banner(title,label,hex(color),server).catch(()=>null);
   if (!art) return { embeds:[embed] };
   return { embeds:[{...embed,color:embed.color == null || [0xdc143c,0xc9acff].includes(embed.color) ? color : embed.color,image:{url:"attachment://moth.png"}}],files:[art] };

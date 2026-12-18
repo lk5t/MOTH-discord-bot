@@ -69,3 +69,27 @@ test("Moth Sec uses the bundled death moth independently of Discord artwork",asy
   assert.equal(sec.equals(await render("Signal Labs")),false);
   assert.equal(sec.readUInt32BE(20),220);
 });
+
+test("image generation needs explicit opt-in even with legacy rank and welcome flags",async()=>{
+  const {guildConfigSchema}=await import("@moth/core");
+  const legacy={rank:true,welcome:true};
+  assert.equal(guildConfigSchema.parse({cards:legacy}).cards.images,false);
+  assert.equal(guildConfigSchema.parse({cards:{...legacy,images:true}}).cards.images,true);
+  const {panelArt}=await import("./dist/modules/cards.js");
+  const panel=await panelArt({title:"Support",color:0xdc143c},false,"Support","Tickets",undefined,0x427896);
+  assert.deepEqual(panel,{embeds:[{title:"Support",color:0x427896}]});
+});
+
+test("progress meters reserve 100% for completed levels",async()=>{
+  const {bar}=await import("./dist/commands/community.js");
+  assert.match(bar(999,1000),/99%$/);
+  assert.match(bar(101,100),/100%$/);
+  assert.match(bar(-1,0),/ 0%$/);
+});
+
+test("status colours remain distinct from server branding",async()=>{
+  const {ok,fail,followsAccent}=await import("./dist/lib/embeds.js");
+  const colors=[ok("Saved"),fail("Failed")].map(e=>e.toJSON().color);
+  assert.notEqual(colors[0],colors[1]);
+  assert.ok(colors.every(c=>!followsAccent(c)));
+});

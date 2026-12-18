@@ -37,8 +37,12 @@ export async function publishPanel(guild: Guild, panelId: string): Promise<{ cha
   const components = panel.style === "select" || cats.length > 5
     ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId(cid("ticket", "open", panel.id)).setPlaceholder("Choose a ticket category…")
         .addOptions(cats.slice(0, 25).map((c) => ({ label: c.label.slice(0, 100), value: c.id, description: c.description?.slice(0, 100), emoji: c.emoji || undefined }))))]
-    : [new ActionRowBuilder<ButtonBuilder>().addComponents(cats.map((c) => { const b = new ButtonBuilder().setCustomId(cid("ticket", "open", panel.id, c.id)).setLabel(c.label.slice(0, 80)).setStyle(ButtonStyle.Secondary); if (c.emoji) b.setEmoji(c.emoji); return b; }))];
-  const art = await panelArt(embed, !!guild.members.me && channel.permissionsFor(guild.members.me).has(PermissionFlagsBits.AttachFiles), panel.name, "SUPPORT", identity(guild), serverAccent(guild.id, (await getGuildConfig(guild.id)).general));
+    : [new ActionRowBuilder<ButtonBuilder>().addComponents(cats.map((c) => { const b = new ButtonBuilder().setCustomId(cid("ticket", "open", panel.id, c.id)).setLabel(c.label.slice(0, 80)).setStyle(cats.length===1 ? ButtonStyle.Primary : ButtonStyle.Secondary); if (c.emoji) b.setEmoji(c.emoji); return b; }))];
+  const cfg=await getGuildConfig(guild.id);
+  embed.title ||= panel.name;
+  embed.author ??= {name:`${guild.name}  /  Support`};
+  embed.footer ??= {text:cats.length===1 ? "Open a ticket to contact the team" : "Choose the topic that best fits your request"};
+  const art = await panelArt(embed, cfg.cards.images && !!guild.members.me && channel.permissionsFor(guild.members.me).has(PermissionFlagsBits.AttachFiles), panel.name, "SUPPORT", identity(guild), serverAccent(guild.id, cfg.general));
   let message: Message | null = null;
   if (panel.messageId) {
     message = await channel.messages.fetch(panel.messageId).catch(() => null);

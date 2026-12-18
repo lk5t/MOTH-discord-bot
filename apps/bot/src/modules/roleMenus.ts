@@ -32,7 +32,13 @@ export async function publishRoleMenu(guild: Guild, menuId: string): Promise<{ m
           .addOptions(opts.slice(0, 25).map((o) => ({ label: o.label.slice(0, 100), value: o.roleId, description: o.description?.slice(0, 100), emoji: o.emoji || undefined }))))]
       : [];
   let msg = menu.messageId ? await ch.messages.fetch(menu.messageId).catch(() => null) : null;
-  const art = await panelArt(embed, !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), menu.name, "ROLE SELECTION", identity(guild), serverAccent(guild.id, (await getGuildConfig(guild.id)).general));
+  const cfg=await getGuildConfig(guild.id);
+  embed.title ||= menu.name;
+  embed.author ??= {name:`${guild.name}  /  ${opts.length} role${opts.length===1?"":"s"}`};
+  if (menu.mode==="unique") embed.footer ??= {text:"Choose one role. A new choice replaces your previous one."};
+  else if (menu.mode==="toggle") embed.footer ??= {text:menu.style==="select" ? "Select every role you want to keep." :
+    menu.style==="buttons" ? "Press a button again to remove that role." : "Remove your reaction to leave a role."};
+  const art = await panelArt(embed, cfg.cards.images && !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), menu.name, "ROLE SELECTION", identity(guild), serverAccent(guild.id, cfg.general));
   if (msg) await msg.edit({ ...art, attachments: [], components }); else msg = await ch.send({ ...art, components });
   if (menu.style === "reactions") for (const o of opts) if (o.emoji) await msg.react(o.emoji).catch(() => undefined);
   await db.update(roleMenus).set({ messageId: msg.id, updatedAt: new Date() }).where(eq(roleMenus.id, menu.id));

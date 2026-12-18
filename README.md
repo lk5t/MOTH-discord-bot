@@ -157,7 +157,7 @@ Follow up with `rename #clips to highlights` or `move #chat to Lounge`. Exact ed
 
 Open **`/moth`** for private shortcuts. Staff see moderation links and admins get a dashboard button.
 
-![Example achievement banner](moth-preview.png)
+Discord embeds default to text, including on existing servers. To add generated artwork, turn on **Bot → Image cards → Generate images**. Custom images stay visible. Republish existing panels to refresh their layout.
 
 - In AI settings, put only public information in **Public rules and FAQs**. It goes to the configured AI provider with member questions. Mention chat remembers recent turns per user and channel for 30 minutes by default. Set the duration to zero to turn off that context.
 - In Security, open a recent incident to record a review. A verdict does not undo an action. Grant View Audit Log for anti-nuke detection. Review the audit log before restoring permissions.

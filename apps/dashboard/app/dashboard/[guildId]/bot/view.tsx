@@ -250,11 +250,14 @@ export function Profile() {
       <Field label="Nickname" hint="Empty = MOTH's normal name. Applied within a few seconds of saving."><Input value={bot.nickname} maxLength={32} placeholder="MOTH" onChange={(e) => cfg.update("bot", { nickname: e.target.value })} /></Field>
       <div className="small faint mt">MOTH's avatar and status are shared by every server, so they're set in the Discord Developer Portal.</div>
     </Card>
-    <Card title="Image cards" subtitle="Generated images for /rank and welcome messages.">
-      <ToggleRow title="Rank card for /rank" checked={cards.rank} onChange={(v) => cfg.update("cards", { rank: v })} />
+    <Card title="Image cards" subtitle="Discord embeds use text by default. Your own uploaded artwork stays visible.">
+      <ToggleRow title="Generate images" description="Add artwork to server stats, achievements and new or republished panels." checked={cards.images} onChange={images => cfg.update("cards", { images })} />
+      {cards.images && <>
+      <ToggleRow title="Rank, profile, leaderboard and level-up cards" checked={cards.rank} onChange={(v) => cfg.update("cards", { rank: v })} />
       <ToggleRow title="Welcome card" description="Added to the welcome message (Automation → Welcome)" checked={cards.welcome} onChange={(v) => cfg.update("cards", { welcome: v })} />
       <div className="grid g2 mt"><Field label="Accent colour"><Input type="color" value={cards.accentColor} onChange={(e) => cfg.update("cards", { accentColor: e.target.value.toUpperCase() })} style={{ height: 40, padding: 4 }} /></Field>
         <Field label="Welcome card title" hint="{server} supported"><Input value={cards.welcomeText} maxLength={80} onChange={(e) => cfg.update("cards", { welcomeText: e.target.value })} /></Field></div>
+      </>}
     </Card>
   </div><SaveBar dirty={cfg.dirty} saving={cfg.saving} onSave={cfg.save} onReset={cfg.reset} /></>;
 }

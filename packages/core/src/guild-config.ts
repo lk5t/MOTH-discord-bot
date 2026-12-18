@@ -320,6 +320,7 @@ export const guildConfigSchema = z.object({
 
   /** Image cards for level-ups/rank and welcomes. */
   cards: z.object({
+    images: z.boolean().default(false),
     rank: z.boolean().default(true),
     welcome: z.boolean().default(true),
     accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#DC143C"),
