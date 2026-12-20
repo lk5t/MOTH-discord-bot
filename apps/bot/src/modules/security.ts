@@ -1,4 +1,4 @@
-import { AuditLogEvent, ChannelType, GuildVerificationLevel, PermissionFlagsBits, type Guild, type GuildMember, type GuildBasedChannel } from "discord.js";
+import { type Role, ChannelType, GuildVerificationLevel, PermissionFlagsBits, type Guild, type GuildMember, type GuildBasedChannel } from "discord.js";
 import { eq } from "drizzle-orm";
 import { getDb, getGuildConfig, guildState, publishEvent, securityEvents, securityThresholds, updateGuildConfig, type GuildConfig } from "@moth/core";
 import { brandEmbed, BRAND } from "../lib/embeds.js";
@@ -16,7 +16,32 @@ import { executeModAction } from "./moderation.js";
  */
 
 const joins = new Map<string, number[]>();
-const nukeActions = new Map<string, number[]>(); // guild:actor:kind -> timestamps
+const nukeActions = new Map<string, number[]>();
+const seenEntries = new Set<string>();
+export function countAction(key:string, entryId:string, at:number, win:number, limit:number, now=Date.now()) {
+  if (seenEntries.has(entryId) || now-at > win) return false;
+  seenEntries.add(entryId);
+  const list = (nukeActions.get(key) ?? []).filter(x => now-x <= win);
+  list.push(at);
+  nukeActions.set(key,list);
+  setTimeout(() => {
+    seenEntries.delete(entryId);
+    if (nukeActions.get(key) === list) nukeActions.delete(key);
+  },win+1000).unref();
+  if (list.length < limit) return false;
+  nukeActions.delete(key);
+  return true;
+}
+
+export async function monitorRole(before:Role, after:Role) {
+  const added = after.permissions.toArray().filter(p =>
+    ["Administrator","ManageGuild","ManageRoles","ManageChannels","ManageWebhooks","BanMembers"].includes(p)
+    && !before.permissions.has(p,false));
+  if (!added.length || !(await getGuildConfig(after.guild.id)).security.enabled) return;
+  const summary = `Role ${after.id} gained ${added.join(", ")}`;
+  await record(after.guild, "role_escalation","high",summary,{role:after.id,added},"alert");
+  await sendLog(after.guild,"security",brandEmbed("⚠️ Elevated role access",`Role ${after.id} gained **${added.join(", ")}**. Check the audit log to confirm this was intended.`,BRAND.warning));
+}
 
 type Severity = "info" | "low" | "medium" | "high" | "critical";
 async function record(guild: Guild, type: string, severity: Severity, summary: string, details: Record<string, unknown> = {}, actionTaken?: string, userId?: string) {
@@ -193,33 +218,32 @@ export async function recoverExpiredRaids(guilds: Map<string, Guild>): Promise<v
 }
 
 /** Anti-nuke: tracks destructive actions per executor using the audit log. */
-export async function trackDestructive(guild: Guild, kind: "channel" | "role" | "ban", auditType: AuditLogEvent): Promise<void> {
+export async function trackDestructive(guild: Guild, kind: "channel" | "role" | "ban", actor:string, entryId:string, at:number): Promise<void> {
   const cfg = await getGuildConfig(guild.id);
   if (!cfg.security.enabled || !cfg.security.antiNuke.enabled) return;
-  const logs = await guild.fetchAuditLogs({ type: auditType, limit: 1 }).catch(() => null);
-  const entry = logs?.entries.first();
-  if (!entry?.executorId || Date.now() - entry.createdTimestamp > 10_000) return;
-  const actor = entry.executorId;
   if (actor === guild.client.user.id || actor === guild.ownerId) return;
   // Members with a trusted role (e.g. co-owners doing a cleanup) are never treated as a nuke.
   const actorMember = await guild.members.fetch(actor).catch(() => null);
   if (actorMember?.roles.cache.some((r) => cfg.security.trustedRoleIds.includes(r.id))) return;
   const k = `${guild.id}:${actor}:${kind}`;
   const win = cfg.security.antiNuke.perSeconds * 1000;
-  const list = (nukeActions.get(k) ?? []).filter((x) => Date.now() - x < win); list.push(Date.now()); nukeActions.set(k, list);
   const limit = kind === "channel" ? cfg.security.antiNuke.maxChannelDeletes : kind === "role" ? cfg.security.antiNuke.maxRoleDeletes : cfg.security.antiNuke.maxBans;
-  if (list.length < limit) return;
-  nukeActions.delete(k);
-  const member = await guild.members.fetch(actor).catch(() => null);
+  if (!countAction(k,entryId,at,win,limit)) return;
+  const member = actorMember;
   let action = "alert";
   if (member && member.manageable) {
     // Strip dangerous roles from the actor to stop the attack.
     const dangerous = member.roles.cache.filter((r) => r.editable && r.permissions.any([PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.BanMembers, PermissionFlagsBits.ManageGuild]));
-    if (dangerous.size) { await member.roles.remove(dangerous, "MOTH anti-nuke").catch(() => undefined); action = `stripped ${dangerous.size} roles`; }
+    if (dangerous.size) {
+      try {
+        await member.roles.remove(dangerous, "MOTH anti-nuke");
+        action = `stripped ${dangerous.size} roles`;
+      } catch { action = "role removal failed — staff intervention required"; }
+    }
   }
-  const summary = `<@${actor}> performed ${list.length} ${kind} ${kind === "ban" ? "bans" : "deletions"} within ${cfg.security.antiNuke.perSeconds}s (limit ${limit}).`;
+  const summary = `<@${actor}> performed ${limit} ${kind} ${kind === "ban" ? "bans" : "deletions"} within ${cfg.security.antiNuke.perSeconds}s (limit ${limit}).`;
   await sendLog(guild, "security", brandEmbed("🛑 Anti-nuke triggered", `${summary}\n**Action:** ${action}`, BRAND.danger), cfg.security.alertRoleIds.map((r) => `<@&${r}>`).join(" ") || undefined);
-  await record(guild, "nuke_attempt", "critical", summary.replace(/<@|>/g, ""), { actor, kind, count: list.length }, action, actor);
+  await record(guild, "nuke_attempt", "critical", summary.replace(/<@|>/g, ""), { actor, kind, count: limit }, action, actor);
 }
 
 /**

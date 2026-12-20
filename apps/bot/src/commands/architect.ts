@@ -16,14 +16,14 @@ const MODE_LABEL = { create: "New server", quick: "Quick edit", improve: "Smart 
 export function previewEmbeds(s: Session): EmbedBuilder[] {
   const plan = s.plan as ArchitectPlan | null;
   const last = [...(s.messages ?? [])].reverse().find((m) => m.role === "assistant");
-  const head = brandEmbed(`🦋 MOTH Architect · ${MODE_LABEL[s.mode]}`, truncate(last?.content ?? "Describe what you want.", 4000));
+  const head = brandEmbed(`MOTH Architect · ${MODE_LABEL[s.mode]}`, truncate(last?.content ?? "Describe what you want.", 4000));
   const out = [head];
   const analysis = s.analysis as ServerAnalysis | null;
   if (analysis) out.push(brandEmbed(`Server health: ${analysis.score}/100`, analysis.findings.slice(0, 10).map((f) => `${{ critical: "🔴", high: "🟠", medium: "🟡", low: "🔵", info: "⚪" }[f.severity]} **${f.title}** — ${truncate(f.detail, 140)}`).join("\n") || "No issues found.", BRAND.info));
   if (plan) {
     const lines = plan.ops.map((o) => `${o.destructive ? "⚠️" : "•"} ${o.description}`);
-    const e = brandEmbed(`Preview · ${plan.summary.creates} create · ${plan.summary.updates} update · ${plan.summary.deletes} delete · ${plan.summary.features} features`, truncate(lines.join("\n"), 3900), BRAND.dark);
-    if (plan.summary.destructive) e.addFields({ name: "⚠️ Destructive changes", value: `${plan.summary.destructive} change(s) delete or restrict things. Use **Apply all** to include them, or **Apply safe** to skip them.` });
+    const e = brandEmbed(`Preview · ${plan.summary.creates} create · ${plan.summary.updates} update · ${plan.summary.deletes} delete · ${plan.summary.features} features`, truncate(lines.join("\n") || "Already up to date.", 2500), BRAND.dark);
+    if (plan.summary.destructive) e.addFields({ name: "⚠️ Destructive changes", value: `${plan.summary.destructive} change(s) require explicit approval. Use **Apply all** to include them, or **Apply safe** to skip them.` });
     if (plan.warnings.length) e.addFields({ name: "Notes", value: truncate(plan.warnings.slice(0, 6).join("\n"), 1024) });
     e.setFooter({ text: `Full interactive preview: ${env.DASHBOARD_URL} · a backup is taken before applying` });
     out.push(e);
@@ -52,9 +52,11 @@ async function startWith(i: ChatInputCommandInteraction<"cached">, mode: Session
 
 export const architectCommands: SlashCommand[] = [{
   data: new SlashCommandBuilder().setName("architect").setDescription("MOTH Architect — AI server design & editing").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false)
-    .addSubcommand((s) => s.setName("create").setDescription("Design this server from a description").addStringOption((o) => o.setName("description").setDescription("Describe the server you want").setRequired(true).setMaxLength(2000)))
+    .addSubcommand((s) => s.setName("create").setDescription("Design this server from a description").addStringOption((o) => o.setName("description").setDescription("Describe your server, or start with custom: for a layout without template extras").setRequired(true).setMaxLength(2000)))
     .addSubcommand((s) => s.setName("template").setDescription("Start from a built-in blueprint").addStringOption((o) => o.setName("template").setDescription("Template").setRequired(true).addChoices(...BUILTIN_TEMPLATES.map((t) => ({ name: t.name, value: t.id })))))
-    .addSubcommand((s) => s.setName("edit").setDescription("Quick edit with natural language").addStringOption((o) => o.setName("request").setDescription("e.g. Create a new gaming section").setRequired(true).setMaxLength(2000)))
+    .addSubcommand((s) => s.setName("edit").setDescription("Quick edit with natural language").addStringOption((o) => o.setName("request").setDescription("Try: add channels news, chat and clips in Games; make #news read-only").setRequired(true).setMaxLength(2000)))
+    .addSubcommand(s=>s.setName("organize").setDescription("Sort categories and channels without removing anything")
+      .addBooleanOption(o=>o.setName("quiet").setDescription("Also default to mentions only. Members keep their own settings.")))
     .addSubcommand((s) => s.setName("improve").setDescription("Analyse the server and recommend improvements").addStringOption((o) => o.setName("focus").setDescription("Optional focus, e.g. security").setMaxLength(500)))
     .addSubcommand((s) => s.setName("redesign").setDescription("Prepare a full structural & visual redesign").addStringOption((o) => o.setName("direction").setDescription("Describe the new direction").setMaxLength(2000)))
     .addSubcommand((s) => s.setName("history").setDescription("Recent Architect sessions"))
@@ -65,6 +67,7 @@ export const architectCommands: SlashCommand[] = [{
     if (sub === "create") return startWith(i, "create", i.options.getString("description", true));
     if (sub === "template") return startWith(i, "create", `template:${i.options.getString("template", true)}`);
     if (sub === "edit") return startWith(i, "quick", i.options.getString("request", true));
+    if (sub === "organize") return startWith(i,"quick",i.options.getBoolean("quiet") ? "Organise everything; set notifications to mentions only" : "Organise everything");
     if (sub === "improve") return startWith(i, "improve", i.options.getString("focus") ?? "Analyse my server and recommend improvements.");
     if (sub === "redesign") return startWith(i, "redesign", i.options.getString("direction") ?? "Completely reorganise my server with a clean, consistent, professional structure.");
     const db = getDb();
@@ -116,16 +119,25 @@ export const architectComponents: ComponentHandler = {
     }
     if (action === "apply" && i.isButton()) {
       const plan = s.plan as ArchitectPlan;
-      await i.update({ embeds: [brandEmbed("🦋 Building…", "Taking a backup and applying changes. This can take a minute on large plans.", BRAND.info)], components: [] });
+      await i.update({ embeds: [brandEmbed("Building…", "Taking a backup and applying changes. This can take a minute on large plans.", BRAND.info)], components: [] });
       let last = 0;
+      let progress: Promise<unknown> = Promise.resolve();
       try {
         const { result } = await applySession(i.guild, s, i.user.id, { approveDestructive: flag === "all" ? plan.ops.filter((o) => o.destructive).map((o) => o.id) : [] }, (d, t, desc) => {
-          if (Date.now() - last > 2500) { last = Date.now(); void i.editReply({ embeds: [brandEmbed("🦋 Building…", `${d}/${t} · ${desc}`, BRAND.info)] }).catch(() => undefined); }
+          if (Date.now() - last > 2500) {
+            last = Date.now();
+            const percent = Math.min(100, Math.max(0,Math.round(100*d/Math.max(1,t))));
+            const filled = Math.floor(percent/5);
+            const bar = "█".repeat(filled)+"░".repeat(20-filled);
+            progress = progress.then(()=>i.editReply({ embeds: [brandEmbed("Building your server",
+              `\`${bar}\`  **${percent}%**\n${d} of ${t} changes  ·  ${desc}`, BRAND.info)] })).catch(()=>undefined);
+          }
         });
+        await progress;
         const e = brandEmbed("✅ Architect changes applied", `**${result.completed.length}** changes applied, **${result.skipped.length}** skipped, **${result.errors.length}** failed.\nUse \`/architect rollback\` to undo.`, result.errors.length ? BRAND.warning : BRAND.success);
         if (result.errors.length) e.addFields({ name: "Errors", value: truncate(result.errors.map((x) => `• ${x.description}: ${x.error}`).join("\n"), 1024) });
         await i.editReply({ embeds: [e] }).catch(() => undefined);
-      } catch (err) { await i.editReply({ embeds: [fail(`Apply failed: ${(err as Error).message}`)] }).catch(() => undefined); }
+      } catch (err) { await progress; await i.editReply({ embeds: [fail(`Apply failed: ${(err as Error).message}`)] }).catch(() => undefined); }
       return;
     }
     if (action === "rollback" && i.isButton()) {

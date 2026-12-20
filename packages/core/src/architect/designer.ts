@@ -265,6 +265,7 @@ export function designServer(req: Requirements, opts: { serverName?: string; exi
   const blueprint = blueprintSchema.parse({
     name, description: `${a.label}${req.topics.length ? ` · ${req.topics.join(", ")}` : ""}`,
     theme: { primaryColor: a.color, namingStyle: useEmoji ? "emoji┃name" : "plain", tone: a.tone },
+    notifications: "mentions",
     verificationLevel: verification ? "medium" : "low", roles, categories, features,
     identity: { name: req.name, icon: req.icon === "keep" ? undefined : req.icon ?? "generate" },
   } satisfies BlueprintInput);

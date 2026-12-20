@@ -30,6 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/lk5t/MOTH-discord-bot/main/install.
 | Area | What you get |
 | --- | --- |
 | **MOTH Architect** | Describe a server in plain language and MOTH designs categories, channels, roles, permission hierarchies, verification, onboarding, moderation, security, ticket panels, role menus, automations, embeds and a visual theme. It has three modes for existing servers: **Quick Edit**, **Smart Improve** (an audit with a health score) and **Full Redesign**. Every layout is organised the same way: **Start Here** first, then announcements, community, support and voice, with staff and archive last. You can refine a proposal in conversation, see a full preview and approve each change. Destructive changes need explicit approval. MOTH takes a backup before every apply, keeps a full history and supports one-click rollback. Built-in and saved blueprints are included. It works without an AI key through a built-in heuristic designer. |
+| **Organise** | Use `/architect organize quiet:true` to preview sorting categories and channels in place and switching the server default to mentions only. Individual notification overrides stay untouched. In Quick Edit, try `add notification roles for Events, Streams and Updates` to create an opt-in menu. |
 | **Co-owner chat** | Staff mention MOTH in plain English, e.g. `@MOTH timeout @user for 1h for spam`, `lock #general for 10m`, `purge 50`, `give @user @Role`, `giveaway Nitro ending in 3 days`, `poll: pizza or pasta?`, `announce in #news: …`, `who's been causing trouble this week?`, or `create a music section` (drafted in the Architect). MOTH shows a preview and the person who asked confirms it. Each action checks their Discord permissions, and an AI provider (if configured) handles unusual phrasing. |
 | **Trust & safety** | A **scam link radar** using a public list of about 22,000 known phishing domains (refreshed daily), look-alike domain detection (`dlscord.gift`, `steamcommunlty…`) and scam-wording detection. Scammers caught in one server are flagged in your others. **Impersonation guard** for names that copy staff or say "admin". **Reputation** (0–100): trusted regulars skip strict filters, brand-new accounts can't post links, `/reputation` shows the score, and an optional trusted role is kept up to date. **Ban appeals** show staff the case history, a rule-based suggestion and an optional AI summary. |
 | **Branding & cards** | Every MOTH message uses the server's accent colour and is signed with its name and icon, and the dashboard takes on the same colour. Image cards for level-ups, `/rank`, `/leaderboard`, `/server` and welcomes. **Zero-config start:** when MOTH joins, it reads the server and offers a tailored one-click setup. |
@@ -47,7 +48,7 @@ curl -fsSL https://raw.githubusercontent.com/lk5t/MOTH-discord-bot/main/install.
 | **AI** | Works out of the box with a free local model (no API key). Also supports OpenAI, Anthropic, any OpenAI-compatible endpoint (OpenRouter, Groq, vLLM, LM Studio…) or a local Ollama. Features: `/ask`, mention chat and AI channels, `/summarize`, `/modassist`, AI support replies, command and automation generation, and server analysis. Personality is configurable, with per-user limits. **The AI never takes administrative actions on its own; every change is a proposal that an authorised human approves.** |
 | **Community** | XP and levels (message and voice, multipliers, role rewards), leaderboards, profiles, achievements and badges, daily rewards with streaks, economy with a shop, giveaways with requirements, polls, and member milestones. |
 | **Analytics** | Member growth, message activity, an activity heatmap, top channels, voice time, moderation, tickets, security, automation and AI usage, live and historical. |
-| **Dashboard** | A dark interface with crimson accents and 14 sections: Overview, Quick Setup, Architect, Server Tools, Moderation, Security, Tickets, Automation, Commands, Members, Analytics, AI Settings, Server Settings and System. Discord OAuth login, multi-server switching, role-based access, live updates (SSE), confirmation dialogs and a responsive layout. Changes sync both ways between Discord and the dashboard. |
+| **Dashboard** | A dark interface with lilac accents and 14 sections: Overview, Quick Setup, Architect, Server Tools, Moderation, Security, Tickets, Automation, Commands, Members, Analytics, AI Settings, Server Settings and System. Discord OAuth login, multi-server switching, role-based access, live updates (SSE), confirmation dialogs and a responsive layout. Changes sync both ways between Discord and the dashboard. |
 
 ## Architecture
 
@@ -102,6 +103,8 @@ The installer:
 12. pulls the images (or builds them locally), downloads the local AI model and starts everything
 13. checks that the database, dashboard and Discord connection are healthy
 
+Direct HTTP installs use port **29468** unless you explicitly set `DASHBOARD_PORT` or `--port`. If that port is busy, installation stops. Docker still listens on 3000 internally. HTTPS installs use the public domain and its HTTPS port. Run `sudo moth doctor` to check Discord’s registered redirect.
+
 When it finishes, **add the redirect URL it prints** (`<dashboard-url>/api/auth/callback`) under **OAuth2 → Redirects** in the Developer Portal, then invite the bot with the link it prints.
 
 #### Unattended / automated installs
@@ -138,6 +141,31 @@ moth uninstall
 MOTH also takes daily configuration backups of each server's Discord structure and MOTH settings, plus a backup before every Architect change. You can view, download and restore them from **Server Settings → Backups**.
 
 ## Discord commands
+
+**Architect** accepts a general server description or a list of precise edits. Separate steps with semicolons or line breaks. Put multiword names in double quotes. For example, try the following in `/architect create` or `/architect edit`.
+
+```text
+Add role Artists #12AB34
+Add private category "Music Hall" for @Artists
+Add channels news, chat and clips in "Music Hall"
+Make #news read-only
+Add 3 voice channels Studio in "Music Hall" with limit 5
+Set slowmode on #chat to 30s
+```
+
+Follow up with `rename #clips to highlights` or `move #chat to Lounge`. Exact edits work offline. For more complex layouts, start with `custom:` to ask the configured AI for a complete blueprint without template extras. Review the proposed operations before applying. Existing permission overrides may still grant access when you edit an existing category.
+
+Open **`/moth`** for private shortcuts. Staff see moderation links and admins get a dashboard button.
+
+Discord embeds default to text, including on existing servers. To add generated artwork, turn on **Bot → Image cards → Generate images**. Custom images stay visible. Republish existing panels to refresh their layout.
+
+- In AI settings, put only public information in **Public rules and FAQs**. It goes to the configured AI provider with member questions. Mention chat remembers recent turns per user and channel for 30 minutes by default. Set the duration to zero to turn off that context.
+- In Security, open a recent incident to record a review. A verdict does not undo an action. Grant View Audit Log for anti-nuke detection. Review the audit log before restoring permissions.
+- Drag embed fields and workflow steps to reorder them, or use their arrow buttons. The character meter measures the template before placeholder expansion.
+
+### Upgrade checks
+
+Test `/moth` with a member and an admin in a staging server. Run `npm test` for the shared and bot test suites.
 
 | | |
 | --- | --- |
@@ -184,7 +212,7 @@ docker compose up -d postgres      # or any Postgres 14+
 cp .env.example .env               # fill in values; DATABASE_URL=postgres://moth:<pw>@localhost:5432/moth
 npm run db:migrate
 npm run dev:bot                    # tsx watch
-npm run dev:dashboard              # next dev on :3000 (production uses :29468)
+npm run dev:dashboard              # next dev on :29468
 ```
 
 Schema changes: edit `packages/core/src/db/schema.ts`, then run `npm run db:generate`.

@@ -42,6 +42,7 @@ COPY --from=build --chown=node:node /app/packages/core/dist packages/core/dist
 COPY --from=build --chown=node:node /app/packages/core/migrations packages/core/migrations
 COPY --from=build --chown=node:node /app/apps/bot/package.json apps/bot/
 COPY --from=build --chown=node:node /app/apps/bot/dist apps/bot/dist
+COPY --from=build --chown=node:node /app/apps/bot/assets apps/bot/assets
 USER node
 EXPOSE 4100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

@@ -1,4 +1,5 @@
 import "server-only";
+import { discordCallback } from "@moth/core";
 import { env } from "./env";
 
 const API = "https://discord.com/api/v10";
@@ -8,7 +9,7 @@ export interface DiscordGuild { id: string; name: string; icon: string | null; o
 
 export function oauthUrl(state: string, scope = "identify guilds"): string {
   const e = env();
-  const p = new URLSearchParams({ client_id: e.DISCORD_CLIENT_ID, redirect_uri: `${e.DASHBOARD_URL.replace(/\/$/, "")}/api/auth/callback`, response_type: "code", scope, state });
+  const p = new URLSearchParams({ client_id: e.DISCORD_CLIENT_ID, redirect_uri: discordCallback(e.DASHBOARD_URL), response_type: "code", scope, state });
   if (scope === "identify guilds") p.set("prompt", "none");
   return `https://discord.com/oauth2/authorize?${p}`;
 }
@@ -29,7 +30,7 @@ async function tokenRequest(body: Record<string, string>) {
   return res.json() as Promise<{ access_token: string; refresh_token: string; expires_in: number; scope: string }>;
 }
 
-export const exchangeCode = (code: string) => tokenRequest({ grant_type: "authorization_code", code, redirect_uri: `${env().DASHBOARD_URL.replace(/\/$/, "")}/api/auth/callback` });
+export const exchangeCode = (code: string) => tokenRequest({ grant_type: "authorization_code", code, redirect_uri: discordCallback(env().DASHBOARD_URL) });
 export const refreshToken = (token: string) => tokenRequest({ grant_type: "refresh_token", refresh_token: token });
 
 async function api<T>(path: string, token: string): Promise<T> {

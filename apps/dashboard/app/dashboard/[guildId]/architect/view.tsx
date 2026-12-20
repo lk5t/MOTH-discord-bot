@@ -14,7 +14,7 @@ type Template = { id: string; name: string; description: string; tags: string[] 
 
 const MODES: { value: Mode; label: string; blurb: string; examples: string[] }[] = [
   { value: "create", label: "New server", blurb: "Describe your community and MOTH designs the entire server: structure, roles, permissions, onboarding, moderation, tickets and automations.", examples: ["I want a professional gaming community for Minecraft with staff applications, support tickets, announcements, game-specific channels and a friendly community.", "A cosy study server for university students with homework help, study rooms and leveling.", "A streamer community with live alerts, a VIP lounge, giveaways and fan art."] },
-  { value: "quick", label: "Quick edit", blurb: "Make targeted changes in plain language. Nothing is deleted unless you ask.", examples: ["Create a new gaming section", "Set up a professional ticket system", "Improve server security", "Redesign the welcome experience", "Clean up unnecessary channels"] },
+  { value: "quick", label: "Quick edit", blurb: "Make targeted changes in plain language. Nothing is deleted unless you ask.", examples: ["Organise everything", "Organise everything; set notifications to mentions only", "Add notification roles for Events, Streams and Updates", "Create a new gaming section", "Set up a professional ticket system", "Improve server security", "Redesign the welcome experience", "Clean up unnecessary channels"] },
   { value: "improve", label: "Smart improve", blurb: "MOTH audits your server — permissions, structure, onboarding, security — and proposes fixes.", examples: ["Analyse my server and recommend improvements.", "Focus on security and permissions.", "Improve the staff hierarchy."] },
   { value: "redesign", label: "Full redesign", blurb: "A comprehensive structural and visual redesign. Existing channels are mapped to new ones so history is preserved.", examples: ["Completely reorganise my server with a clean, professional structure.", "Redesign everything with a dark, premium esports aesthetic."] },
 ];
@@ -142,7 +142,7 @@ export function ArchitectView() {
             </div>
             {(!session || session.status === "drafting") && (
               <div className="row mt" style={{ alignItems: "flex-end" }}>
-                <Textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={session ? "Refine the proposal… e.g. “add a music category and make verification captcha”" : "Describe what you want…"} rows={2} style={{ minHeight: 56 }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+                <Textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={session ? "Try: add 3 voice channels Studio in Music with limit 5" : "Describe your server, or start with custom: for an exact layout…"} rows={2} style={{ minHeight: 56 }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />
                 <Button variant="primary" onClick={() => send()} loading={busy} icon={<I.send />} style={{ height: 56 }}>Send</Button>
               </div>
             )}

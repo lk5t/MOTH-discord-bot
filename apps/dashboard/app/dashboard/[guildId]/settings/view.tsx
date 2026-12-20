@@ -26,7 +26,14 @@ function General() {
   return <>
     <div className="grid g2">
       <Card title="General">
-        <div className="stack"><Field label="Accent colour" hint="Used for MOTH embeds"><Input type="color" value={g.accentColor} onChange={(e) => cfg.update("general", { accentColor: e.target.value })} style={{ height: 40, padding: 4 }} /></Field>
+        <div className="stack"><Field label="Theme presets" hint="Auto gives this server a consistent accent. Pick a colour to override it."><div className="row wrap">
+          <button type="button" className="btn sm" aria-pressed={g.automaticAccent ?? /^(#dc143c|#c9acff)$/i.test(g.accentColor)} onClick={()=>cfg.update("general",{automaticAccent:true})}>Auto {(g.automaticAccent ?? /^(#dc143c|#c9acff)$/i.test(g.accentColor)) && "✓"}</button>
+          {Object.entries({Lilac:"#C9ACFF",Crimson:"#D9254E",Aurora:"#20BDA3",Orchid:"#9963FF",Ember:"#FA673D",Ocean:"#4088F5"}).map(([name,color])=>
+            <button key={name} type="button" className="btn sm" aria-pressed={!(g.automaticAccent ?? /^(#dc143c|#c9acff)$/i.test(g.accentColor)) && g.accentColor.toUpperCase()===color} style={{borderColor:color}} onClick={()=>cfg.update("general",{accentColor:color,automaticAccent:false})}>
+              <span style={{color}}>●</span> {name}{!(g.automaticAccent ?? /^(#dc143c|#c9acff)$/i.test(g.accentColor)) && g.accentColor.toUpperCase()===color?" ✓":""}
+            </button>)}
+          </div></Field>
+          <Field label="Accent colour" hint="Used for MOTH embeds"><Input type="color" value={g.accentColor} onChange={(e) => cfg.update("general", { accentColor: e.target.value, automaticAccent:false })} style={{ height: 40, padding: 4 }} /></Field>
           <ToggleRow title="Sign MOTH's messages with this server's name & icon" checked={g.brandFooter} onChange={(v) => cfg.update("general", { brandFooter: v })} />
           <Field label="Timezone" hint="IANA name, e.g. Europe/London"><Input value={g.timezone} onChange={(e) => cfg.update("general", { timezone: e.target.value })} /></Field>
           <Field label="Language"><Select value={g.locale} onChange={(v) => cfg.update("general", { locale: v })} options={[{ value: "en", label: "English" }]} /></Field></div>

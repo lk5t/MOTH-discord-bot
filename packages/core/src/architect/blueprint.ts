@@ -108,6 +108,8 @@ export const blueprintFeaturesSchema = z.object({
 export type BlueprintFeatures = z.infer<typeof blueprintFeaturesSchema>;
 
 export const blueprintSchema = z.object({
+  organiseAll: z.boolean().optional(),
+  notifications: z.enum(["mentions", "all"]).optional(),
   name: z.string().max(100).optional(),
   description: z.string().max(1000).optional(),
   purpose: z.string().max(300).optional(),

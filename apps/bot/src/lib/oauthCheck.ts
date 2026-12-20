@@ -1,3 +1,4 @@
+import { discordCallback } from "@moth/core";
 import { Routes, type Client, type Guild } from "discord.js";
 import { env } from "../env.js";
 import { sendLog } from "./logs.js";
@@ -10,7 +11,7 @@ import { brandEmbed, BRAND } from "./embeds.js";
  * people out — so MOTH checks first and falls back to a plain button.
  */
 
-export const redirectUri = () => `${env.DASHBOARD_URL.replace(/\/$/, "")}/api/auth/callback`;
+export const redirectUri = () => discordCallback(env.DASHBOARD_URL);
 let cache: { at: number; ready: boolean; reason: string } | null = null;
 
 export async function oauthStatus(client: Client, fresh = false): Promise<{ ready: boolean; reason: string; redirect: string }> {

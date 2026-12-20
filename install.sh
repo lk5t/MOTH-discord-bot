@@ -232,7 +232,11 @@ set_env() { # set_env KEY VALUE — idempotent, safe for special characters
     local tmp; tmp="$(mktemp)"; awk -v k="$k" -v v="$v" -F= 'BEGIN{OFS="="} $1==k {print k"="v; next} {print}' "$ENV_FILE" >"$tmp" && cat "$tmp" >"$ENV_FILE" && rm -f -- "$tmp"
   else printf '%s=%s\n' "$k" "$v" >>"$ENV_FILE"; fi
 }
-[[ -f "$ENV_FILE" ]] || cp "$MOTH_DIR/.env.example" "$ENV_FILE"
+NEW_ENV=0
+if [[ ! -f "$ENV_FILE" ]]; then
+  NEW_ENV=1
+  cp "$MOTH_DIR/.env.example" "$ENV_FILE"
+fi
 chmod 600 "$ENV_FILE"
 
 TOKEN="${DISCORD_TOKEN:-$(get_env DISCORD_TOKEN)}"
@@ -369,24 +373,25 @@ if [[ -n "$DOMAIN" ]]; then
   set_env DASHBOARD_URL "https://${DOMAIN}"
 else
   CUR_PORT="$(get_env DASHBOARD_PORT)"
-  # Keep a port the admin picked; move installs still on the old default (3000) to the new one.
-  # Unattended auto-updates never move the port (that would break dashboard login without anyone noticing).
-  [[ $PORT_EXPLICIT == 0 && -n "$CUR_PORT" && ( "$CUR_PORT" != 3000 || "${MOTH_UPDATE_AUTO:-0}" == 1 ) ]] && PORT="$CUR_PORT"
+  # Keep a configured port across updates. Never auto-increment an OAuth origin.
+  if [[ $PORT_EXPLICIT == 0 && -n "$CUR_PORT" ]]; then PORT="$CUR_PORT"; fi
+  [[ "$PORT" =~ ^[1-9][0-9]{0,4}$ && "$PORT" -le 65535 ]] || die "Invalid dashboard port: $PORT"
   port_busy() { ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1$"; }
-  # Only look for a free port when choosing a new one. The port MOTH already uses is ours, even if
-  # something (our own container, mid-restart, or its docker-proxy) is holding it right now —
-  # moving it would silently break dashboard login and Verify with Discord.
-  if [[ "$PORT" != "$CUR_PORT" ]]; then
-    tries=0; while port_busy "$PORT" && (( tries++ < 50 )); do PORT=$((PORT + 1)); done
+  if [[ "$NEW_ENV" == 1 || "$PORT" != "$CUR_PORT" ]] && port_busy "$PORT"; then
+    die "Dashboard port $PORT is busy. Free that port before retrying. MOTH will not change the OAuth redirect."
   fi
   set_env MOTH_DOMAIN ""; set_env DASHBOARD_BIND "0.0.0.0"; set_env DASHBOARD_PORT "$PORT"
   CUR_URL="$(get_env DASHBOARD_URL)"
-  if [[ -z "$CUR_URL" || "$CUR_URL" =~ ^http://localhost:(3000|29468)$ ]]; then set_env DASHBOARD_URL "http://${PUBLIC_IP}:${PORT}"
-  elif [[ "$CUR_URL" =~ ^http://([^/:]+):([0-9]+)/?$ && "${BASH_REMATCH[2]}" != "$PORT" ]]; then
-    set_env DASHBOARD_URL "http://${BASH_REMATCH[1]}:${PORT}"; PORT_CHANGED=1
+  if [[ -z "$CUR_URL" || "$CUR_URL" =~ ^http://localhost(:[0-9]+)?/?$ ]]; then
+    set_env DASHBOARD_URL "http://${PUBLIC_IP}:${PORT}"
+  elif [[ "$CUR_URL" =~ ^http://([^/:]+|\[[0-9A-Fa-f:]+\])(:[0-9]+)?/?$ ]]; then
+    HOST="${BASH_REMATCH[1]}"
+    if [[ "${CUR_URL%/}" != "http://${HOST}:${PORT}" ]]; then PORT_CHANGED=1; fi
+    set_env DASHBOARD_URL "http://${HOST}:${PORT}"
   fi
 fi
-DASH_URL="$(get_env DASHBOARD_URL)"
+DASH_URL="$(get_env DASHBOARD_URL)"; DASH_URL="${DASH_URL%/}"
+if [[ "$DASH_URL" == http://* ]]; then DASH_URL="${DASH_URL%:80}"; else DASH_URL="${DASH_URL%:443}"; fi
 CORES=$(nproc 2>/dev/null || echo 2)
 # Local AI gets half the CPU cores and at most ~60% of RAM so the server stays responsive.
 # The Architect gets a bigger, smarter model for designing servers when there's room for it

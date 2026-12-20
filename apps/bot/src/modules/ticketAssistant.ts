@@ -170,7 +170,7 @@ async function briefFor(channel: TextChannel, t: Ticket): Promise<string | null>
   const msgs = [...(await channel.messages.fetch({ limit: 30 })).values()].reverse().filter((m) => m.author.id === t.openerId && m.content).map((m) => m.content.slice(0, 600));
   if (!msgs.length && !t.answers?.length) return null;
   const r = await ai.complete([
-    { role: "system", content: "Summarise this support request for staff in at most 3 short bullet points: the problem, key details given (IDs, versions, what they tried), and what they want. No preamble." },
+    { role: "system", content: "Start with one suggested category (account, technical, moderation, billing, or general). Then summarise this request in at most 3 short bullet points: the problem, key details given (IDs, versions, what they tried), and what they want. No preamble." },
     { role: "user", content: [...(t.answers ?? []).map((a) => `${a.question}: ${a.answer}`), ...msgs].join("\n").slice(-4000) },
   ], { maxTokens: 200, signal: AbortSignal.timeout(60_000) });
   return r.text.trim().slice(0, 900) || null;

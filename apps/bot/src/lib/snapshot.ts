@@ -28,6 +28,7 @@ export async function captureSnapshot(guild: Guild, activity?: Map<string, numbe
   return {
     verification: v?.enabled && v.verifiedRoleId && guild.roles.cache.has(v.verifiedRoleId) ? { roleId: v.verifiedRoleId, channelId: v.channelId } : null,
     id: guild.id, name: guild.name, iconUrl: guild.iconURL(), ownerId: guild.ownerId, memberCount: guild.memberCount,
+    defaultMessageNotifications: guild.defaultMessageNotifications,
     verificationLevel: guild.verificationLevel, botRoleId: me.roles.botRole?.id ?? null, botHighestPosition: me.roles.highest.position,
     roles: guild.roles.cache.map((r) => ({
       id: r.id, name: r.name, color: r.color, hoist: r.hoist, mentionable: r.mentionable, permissions: r.permissions.bitfield.toString(),

@@ -1,4 +1,4 @@
-import { categoryRank, organiseBlueprint } from "./organise.js";
+import { categoryRank, channelRank, idCmp, organiseBlueprint } from "./organise.js";
 import type { Blueprint, BlueprintCategory, BlueprintChannel, BlueprintRole } from "./blueprint.js";
 import { blueprintSchema } from "./blueprint.js";
 import type { GuildSnapshot, SnapshotChannel, SnapshotChannelType, SnapshotOverwrite, SnapshotRole } from "./snapshot.js";
@@ -39,6 +39,7 @@ export interface PlannedOverwrite { target: string; allow: PermissionName[]; den
 interface OpBase { id: string; description: string; destructive: boolean }
 
 export type PlanOp = OpBase & (
+  | { kind: "notifications.update"; value: 0 | 1 }
   | { kind: "guild.update"; verificationLevel: number }
   | { kind: "guild.identity"; name?: string; icon?: string; color?: string }
   | { kind: "role.create"; ref: string; data: { name: string; color?: number; hoist: boolean; mentionable: boolean; permissions: PermissionName[] } }
@@ -112,7 +113,7 @@ class Planner {
    */
   private planOrder(channelOrder: { ref: string; parent: string | null }[]) {
     const snap = this.snap;
-    const full = this.opts.mode !== "quick";
+    const full = !!this.bp.organiseAll || this.opts.mode !== "quick";
     const fromBp = new Map(this.catEntries.filter((c) => c.existingId).map((c) => [c.existingId!, c]));
     const existingCats = snap.channels.filter((c) => c.type === "category" && !this.deletedChannels.has(c.id)).sort((a, b) => a.position - b.position);
     const childrenOf = (id: string) => snap.channels.filter((c) => c.parentId === id && !this.deletedChannels.has(c.id));
@@ -125,13 +126,33 @@ class Planner {
       : [...existingCats.map((c) => fromBp.get(c.id) ?? leftovers.find((l) => l.existingId === c.id)!), ...newCats];
     const sorted = start.map((e, i) => ({ e, i, r: categoryRank(e.name, e.channels) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.e);
 
-    const order: { ref: string; parent: string | null }[] = channelOrder.filter((o) => o.parent === null);
+    // Include channels outside the proposal while keeping their current parent and permissions.
+    const order: { ref: string; parent: string | null }[] = [];
+    const byRef = new Map<string,BlueprintChannel>([
+      ...this.bp.channels, ...this.bp.categories.flatMap(c => c.channels),
+    ].map(c => [`chan:${keyOf(c)}`,c] as const));
+    let childrenChanged = false;
+    const append = (parent:string|null, id:string|null|undefined) => {
+      const requested = channelOrder.filter(c=>c.parent===parent);
+      if (!full || id===undefined) { order.push(...requested); return; }
+      const current = snap.channels.filter(c=>c.type!=="category" && c.parentId===id && !this.deletedChannels.has(c.id))
+        .sort((a,b)=>a.position-b.position || idCmp(a.id,b.id));
+      const extras = current.filter(c=>!this.usedChannels.has(c.id)).map(c=>({ref:`id:${c.id}`,parent}));
+      const rank = (ref:string) => {
+        const c = ref.startsWith("id:") ? current.find(x=>x.id===ref.slice(3)) : byRef.get(ref);
+        return c ? channelRank(c.name,c.type) : 5;
+      };
+      const merged = [...requested,...extras].sort((a,b)=>rank(a.ref)-rank(b.ref));
+      const currentIds = current.sort((a,b)=>Number(["voice","stage"].includes(a.type))-Number(["voice","stage"].includes(b.type))).map(c=>c.id);
+      if (merged.length!==currentIds.length || merged.some((o,i)=>(this.refs[o.ref] ?? o.ref.slice(3))!==currentIds[i])) childrenChanged=true;
+      order.push(...merged);
+    };
+    append(null,null);
     for (const cat of sorted) {
-      order.push({ ref: cat.ref, parent: null });
-      // Quick edits only arrange channels inside categories they create.
-      if (full || !cat.existingId) order.push(...channelOrder.filter((o) => o.parent === cat.ref));
+      order.push({ref:cat.ref,parent:null});
+      if (full || !cat.existingId) append(cat.ref,cat.existingId);
     }
-    const changed = newCats.length > 0 || sorted.some((c, i) => c.existingId !== existingCats[i]?.id) || (full && this.catEntries.length > 0);
+    const changed = childrenChanged || newCats.length > 0 || sorted.some((c, i) => c.existingId !== existingCats[i]?.id) || (full && this.catEntries.length > 0);
     if (order.length && changed) this.push({ kind: "channels.reorder", order, destructive: false, description: sorted.length ? `Arrange categories (${sorted.slice(0, 3).map((c) => c.name).join(" → ")}${sorted.length > 3 ? " → …" : ""}) and channels` : "Arrange channels" });
   }
 
@@ -296,6 +317,13 @@ class Planner {
     const { bp, snap, opts } = this;
     const protectedIds = new Set(opts.protectedChannelIds ?? []);
 
+    if (bp.notifications && snap.defaultMessageNotifications !== undefined) {
+      const value = bp.notifications === "mentions" ? 1 : 0;
+      if (value !== snap.defaultMessageNotifications) this.push({
+        kind:"notifications.update",value,destructive:value===0,
+        description:`Default notifications → ${value ? "only mentions" : "all messages"} (members keep their overrides)`,
+      });
+    }
     if (bp.verificationLevel) {
       const lvl = VERIFICATION_LEVELS[bp.verificationLevel];
       if (lvl !== snap.verificationLevel) this.push({ kind: "guild.update", verificationLevel: lvl, destructive: false, description: `Set server verification level to ${bp.verificationLevel.replace("_", " ")}` });
@@ -342,8 +370,9 @@ class Planner {
         this.push({ kind: "role.create", ref, data: { name: r.name, color, hoist: r.hoist ?? (!!r.preset && r.preset !== "member" && r.preset !== "cosmetic" && r.preset !== "muted"), mentionable: r.mentionable ?? false, permissions: perms ?? [] }, destructive: false, description: `Create role @${r.name}${r.preset ? ` (${r.preset})` : ""}` });
       }
     }
-    if (bp.roles.length > 1 && (opts.mode === "create" || opts.mode === "redesign" || opts.reorder)) {
-      this.push({ kind: "roles.reorder", order: bp.roles.map((r) => `role:${r.key}`), destructive: false, description: "Arrange role hierarchy" });
+    const rankedRoles = bp.roles.filter(r=>!r.key.startsWith("notify_") && !r.key.startsWith("ping_"));
+    if (rankedRoles.length > 1 && (opts.mode === "create" || opts.mode === "redesign" || opts.reorder)) {
+      this.push({ kind: "roles.reorder", order: rankedRoles.map((r) => `role:${r.key}`), destructive: false, description: "Arrange role hierarchy" });
     }
 
     // ── categories & channels ──
@@ -372,11 +401,11 @@ class Planner {
           if (changed) overwrites = merged;
         }
         if (Object.keys(diff).length || parentChanged || moveToNewParent || overwrites) {
-          const bits = [diff.name ? `rename → #${diff.name}` : "", parentChanged || moveToNewParent ? "move" : "", overwrites ? "permissions" : "", diff.topic !== undefined ? "topic" : "", diff.type ? `convert to ${diff.type}` : ""].filter(Boolean).join(", ");
+          const bits = [diff.name ? `rename → #${diff.name}` : "", parentChanged || moveToNewParent ? "move" : "", overwrites ? "permissions" : "", diff.topic !== undefined ? "topic" : "", diff.slowmode !== undefined ? `slowmode ${diff.slowmode}s` : "", diff.userLimit !== undefined ? `user limit ${diff.userLimit || "off"}` : "", diff.type ? `convert to ${diff.type}` : ""].filter(Boolean).join(", ");
           this.push({ kind: "channel.update", ref, channelId: existing.id, parent: parentChanged || moveToNewParent ? parentRef : undefined, data: diff, overwrites, destructive: false, description: `Update #${existing.name}${bits ? ` (${bits})` : ""}` });
         }
       } else {
-        this.push({ kind: "channel.create", ref, parent: parentRef, data, overwrites: own ?? catBase, destructive: false, description: `Create ${c.type === "text" ? "#" : c.type + " "}${c.name}${parentRef ? "" : " (no category)"}` });
+        this.push({ kind: "channel.create", ref, parent: parentRef, data, overwrites: own ?? catBase, destructive: false, description: `Create ${c.type === "text" ? "#" : c.type + " "}${c.name}${parentRef ? "" : " (no category)"}${c.userLimit ? ` · limit ${c.userLimit}` : ""}${c.slowmode ? ` · slowmode ${c.slowmode}s` : ""}${c.readOnly ? " · read-only" : ""}` });
       }
     };
 
@@ -428,7 +457,8 @@ class Planner {
       this.usedRoles.add(r.id);
       this.push({ kind: "role.delete", roleId: r.id, name: r.name, destructive: true, description: `Delete role @${r.name} (requested)` });
     }
-    if (opts.prune) {
+    const housekeeping = bp.organiseAll || (bp.notifications && !bp.channels.length && !bp.categories.length && !bp.roles.length) || bp.features.roleMenus?.some(m=>m.name==="Notification preferences");
+    if (opts.prune && !housekeeping) {
       for (const c of snap.channels.filter((x) => x.type !== "category" && !this.usedChannels.has(x.id))) deleteChannel(c, "not in blueprint");
       for (const c of snap.channels.filter((x) => x.type === "category" && !this.usedChannels.has(x.id))) deleteChannel(c, "not in blueprint");
       for (const r of snap.roles.filter((x) => !this.usedRoles.has(x.id) && deletableRole(x))) {
@@ -436,8 +466,11 @@ class Planner {
       }
     }
 
-    if (opts.gateUnverified !== false) this.planVerificationGate();
-    if (opts.reorder ?? (opts.mode === "create" || opts.mode === "redesign")) this.planOrder(order);
+    const layoutOnly = (bp.organiseAll || bp.notifications) && !bp.channels.length && !bp.categories.length && !bp.features.verification;
+    if (opts.gateUnverified !== false && !layoutOnly) this.planVerificationGate();
+    if (bp.organiseAll || (opts.reorder ?? (opts.mode === "create" || opts.mode === "redesign"))) {
+      if (opts.reorder !== false && (bp.organiseAll || !layoutOnly)) this.planOrder(order);
+    }
 
     // Other bots: explicit removals, or all of them when removeBots is on.
     const removedBots = new Set<string>();
@@ -451,14 +484,14 @@ class Planner {
       const b = snap.bots?.find((x) => x.id === name || normaliseName(x.name) === normaliseName(name));
       if (b) removeBot(b, "requested"); else this.warnings.push(`Bot to remove "${name}" not found.`);
     }
-    if (opts.removeBots) for (const b of snap.bots ?? []) removeBot(b, "MOTH replaces it");
+    if (opts.removeBots && !housekeeping) for (const b of snap.bots ?? []) removeBot(b, "MOTH replaces it");
 
     const count = (pred: (o: PlanOp) => boolean) => this.ops.filter(pred).length;
     return {
       mode: opts.mode, generatedAt: new Date().toISOString(), guildId: snap.id, refs: this.refs, ops: this.ops, warnings: [...new Set(this.warnings)],
       summary: {
         creates: count((o) => o.kind.endsWith(".create") && !["ticketpanel.create", "rolemenu.create", "automation.create"].includes(o.kind)),
-        updates: count((o) => o.kind.endsWith(".update") && o.kind !== "config.update"),
+        updates: count((o) => o.kind.endsWith(".reorder") || (o.kind.endsWith(".update") && o.kind !== "config.update")),
         deletes: count((o) => o.kind.endsWith(".delete") || o.kind === "bot.remove"),
         features: count((o) => ["config.update", "ticketpanel.create", "rolemenu.create", "automation.create", "verification.publish", "message.post"].includes(o.kind)),
         destructive: count((o) => o.destructive),

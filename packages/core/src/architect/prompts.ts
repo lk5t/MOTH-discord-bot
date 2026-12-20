@@ -5,6 +5,8 @@ export const BLUEPRINT_SPEC = `
 Blueprint JSON shape (all fields optional unless noted):
 {
   "name": string, "description": string, "purpose": string, "audience": string,
+  "organiseAll": true when sorting the whole server without pruning it,
+  "notifications": "mentions"|"all" (omit unless requested, prefer mentions for new servers),
   "theme": { "primaryColor": "#RRGGBB", "accentColor": "#RRGGBB", "namingStyle": string, "tone": string, "tagline": string },
   "verificationLevel": "none"|"low"|"medium"|"high"|"very_high",
   "roles": [ { "key": "unique_snake_key" (required), "name": string (required), "renameFrom": "existing name", "color": "#RRGGBB", "hoist": bool, "mentionable": bool,

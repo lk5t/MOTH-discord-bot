@@ -1,9 +1,10 @@
+import { identity, serverAccent } from "../lib/identity.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
 import { getGuildConfig, renderTemplate } from "@moth/core";
 import { messagePayload, templateContext, ok, fail, brandEmbed } from "../lib/embeds.js";
 import { env } from "../env.js";
 import { oauthStatus, warnOAuthBroken } from "../lib/oauthCheck.js";
-import { cardAccent, welcomeCard } from "./cards.js";
+import { cardAccent, panelArt, welcomeCard } from "./cards.js";
 import { cid, type ComponentHandler } from "../commands/types.js";
 import { respond } from "../lib/util.js";
 import { log } from "../context.js";
@@ -13,9 +14,9 @@ async function sendTo(guild: Guild, channelId: string | null, payload: Parameter
   const ch = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
   if (!ch?.isTextBased() || !("send" in ch)) return;
   const msg = messagePayload(payload, templateContext({ member: member as GuildMember, user: member.user, guild, channel: { id: ch.id, name: ch.name } }));
-  if (withCard) {
+  if (withCard && !payload.embed?.image && guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles")) {
     const cfg = await getGuildConfig(guild.id);
-    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, accent: cardAccent(cfg) }).catch(() => null);
+    const card = await welcomeCard({ name: (member as GuildMember).displayName ?? member.user.username, avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 256 }), title: renderTemplate(cfg.cards.welcomeText, templateContext({ guild })), memberNumber: guild.memberCount, server: identity(guild), accent: cardAccent(cfg, guild.id) }).catch(() => null);
     if (card) {
       msg.files = [card];
       // Show the card inside the welcome embed.
@@ -28,7 +29,7 @@ async function sendTo(guild: Guild, channelId: string | null, payload: Parameter
 export async function onJoin(member: GuildMember): Promise<void> {
   const cfg = await getGuildConfig(member.guild.id);
   if (cfg.welcome.enabled) {
-    await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member, cfg.cards.welcome && !member.user.bot);
+    await sendTo(member.guild, cfg.welcome.channelId, cfg.welcome.message, member, cfg.cards.images && cfg.cards.welcome && !member.user.bot);
     if (cfg.welcome.dm.enabled && !member.user.bot) await member.send(messagePayload(cfg.welcome.dm.message, templateContext({ member, guild: member.guild }))).catch(() => undefined);
   }
   const gated = cfg.verification.enabled && !!cfg.verification.verifiedRoleId && member.guild.roles.cache.has(cfg.verification.verifiedRoleId);
@@ -59,7 +60,10 @@ export async function publishVerification(guild: Guild): Promise<string> {
   const ch = await guild.channels.fetch(cfg.verification.channelId).catch(() => null);
   if (!ch?.isTextBased() || !("send" in ch)) throw new Error("Verification channel not found");
   const payload = messagePayload(cfg.verification.message, templateContext({ guild }));
-  const msg = await ch.send({ ...payload, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify").setEmoji("✅").setStyle(ButtonStyle.Secondary))] });
+  const first = payload.embeds?.[0];
+  const art = first && !("toJSON" in first)
+    ? await panelArt(first, cfg.cards.images && !!guild.members.me && ch.permissionsFor(guild.members.me).has("AttachFiles"), "Verify access", "VERIFICATION", identity(guild), serverAccent(guild.id, cfg.general)) : {};
+  const msg = await ch.send({ ...payload, ...art, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid("verify", "start")).setLabel("Verify access").setStyle(ButtonStyle.Primary))] });
   return msg.id;
 }
 

@@ -15,6 +15,10 @@ export async function respond(i: Repliable, payload: InteractionReplyOptions & {
 
 export async function respondError(i: Interaction, message: string): Promise<void> {
   if (!i.isRepliable()) return;
+  if (i.isMessageComponent() && i.message.flags.has(MessageFlags.IsComponentsV2) && (i.deferred || i.replied)) {
+    await i.followUp({content:message,flags:MessageFlags.Ephemeral,allowedMentions:{parse:[]}}).catch(()=>undefined);
+    return;
+  }
   await respond(i as Repliable, { embeds: [fail(message)], ephemeral: true }).catch(() => undefined);
 }
 

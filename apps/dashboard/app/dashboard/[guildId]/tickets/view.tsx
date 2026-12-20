@@ -66,7 +66,7 @@ function Queue() {
   );
 }
 
-const blankPanel = (): Panel => ({ name: "Support", channelId: null, style: "buttons", embed: { title: "🎫 Need help?", description: "Choose a category below to open a private ticket with our team.", color: "#DC143C" }, staffRoleIds: [], parentCategoryId: null, enabled: true, categories: [{ id: "c1", label: "General Support", emoji: "🛟", staffRoleIds: [] }] });
+const blankPanel = (): Panel => ({ name: "Support", channelId: null, style: "buttons", embed: { title: "🎫 Need help?", description: "Choose a category below to open a private ticket with our team.", color: "#C9ACFF" }, staffRoleIds: [], parentCategoryId: null, enabled: true, categories: [{ id: "c1", label: "General Support", emoji: "🛟", staffRoleIds: [] }] });
 
 function Panels() {
   const { guildId } = useGuild();

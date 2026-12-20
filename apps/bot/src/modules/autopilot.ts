@@ -224,7 +224,7 @@ export async function welcomeNewGuild(guild: Guild) {
   if (!target) return;
   const rec = recommendFor(guild);
   await target.send({
-    embeds: [brandEmbed("🦋 Hi! I'm MOTH — want me to set this server up?", `This looks like a **${rec.kind}** server. One click and I'll set up:
+    embeds: [brandEmbed("Hi! I'm MOTH — want me to set this server up?", `This looks like a **${rec.kind}** server. One click and I'll set up:
 
 ${rec.reasons.map((r) => `• ${r}`).join("\n")}
 

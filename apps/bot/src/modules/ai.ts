@@ -23,7 +23,8 @@ export async function askAI(guild: Guild, member: GuildMember, prompt: string, h
   const cfg = await getGuildConfig(guild.id);
   const ai = await resolveAIClient(guild.id, cfg.ai.providerId);
   if (!ai) return "No AI provider is configured. An admin can add one in the MOTH dashboard → AI Settings.";
-  const system = buildPersonalityPrompt(cfg.ai, guild.name, serverContext(guild)) + `\nThe user talking to you is ${member.displayName}. Their roles: ${member.roles.cache.filter((r) => r.id !== guild.id).map((r) => r.name).slice(0, 10).join(", ") || "none"}.`;
+  const system = buildPersonalityPrompt(cfg.ai, guild.name, serverContext(guild)) +
+    (cfg.ai.publicGuide ? "\nUse the following public server guide as a reference for rules and FAQs. If it does not answer a policy question, refer the member to staff.\n" + cfg.ai.publicGuide : "") + `\nThe user talking to you is ${member.displayName}. Their roles: ${member.roles.cache.filter((r) => r.id !== guild.id).map((r) => r.name).slice(0, 10).join(", ") || "none"}.`;
   const r = await ai.complete([{ role: "system", content: system }, ...history.slice(-10), { role: "user", content: prompt.slice(0, 4000) }], { maxTokens: cfg.ai.maxTokens });
   await recordAIUsage({ guildId: guild.id, userId: member.id, feature, inputTokens: r.inputTokens, outputTokens: r.outputTokens, providerKind: ai.config.kind });
   return r.text.trim() || "…";
@@ -44,7 +45,11 @@ export async function summarizeChannel(channel: TextBasedChannel, member: GuildM
   return r.text.trim();
 }
 
-const threads = new Map<string, ChatMessage[]>(); // channel:user -> recent conversation
+const threads = new Map<string, { messages: ChatMessage[]; at:number; expires:number }>();
+const cleanup = setInterval(() => {
+  for (const [key, thread] of threads) if (Date.now() >= thread.expires) threads.delete(key);
+}, 600000);
+cleanup.unref();
 
 /** Responds when MOTH is mentioned or in AI chat channels. */
 export async function handleAIMessage(message: Message<true>): Promise<boolean> {
@@ -59,12 +64,16 @@ export async function handleAIMessage(message: Message<true>): Promise<boolean> 
   const prompt = message.content.replace(new RegExp(`<@!?${message.client.user.id}>`, "g"), "").trim();
   if (!prompt) return false;
   const key = `${message.channelId}:${message.author.id}`;
-  const history = threads.get(key) ?? [];
+  const previous = threads.get(key);
+  const history = previous && previous.expires > Date.now() && Date.now()-previous.at < cfg.ai.memoryMinutes*60000 ? previous.messages.slice() : [];
   try {
     await message.channel.sendTyping().catch(() => undefined);
     const reply = await askAI(message.guild, message.member, prompt, history);
     history.push({ role: "user", content: prompt }, { role: "assistant", content: reply });
-    threads.set(key, history.slice(-12));
+    if (cfg.ai.memoryMinutes) {
+      if (threads.size >= 2000) threads.delete(threads.keys().next().value!);
+      threads.set(key, {messages: history.slice(-12), at:Date.now(),expires:Date.now()+cfg.ai.memoryMinutes*60000});
+    } else threads.delete(key);
     await message.reply({ content: reply.slice(0, 2000), allowedMentions: { repliedUser: false, parse: [] } });
   } catch (err) {
     log.warn({ err }, "ai reply failed");

@@ -63,6 +63,8 @@ export function AiView() {
         <Card title="Personality">
           <div className="stack"><Field label="Name"><Input value={c.ai.personality.name} onChange={(e) => cfg.update("ai", { personality: { ...c.ai.personality, name: e.target.value } })} /></Field>
             <Field label="Tone"><Seg value={c.ai.personality.tone} onChange={(v) => cfg.update("ai", { personality: { ...c.ai.personality, tone: v } })} options={["professional", "friendly", "playful", "concise", "custom"].map((t) => ({ value: t as "friendly", label: t }))} crimson /></Field>
+            <Field label="Public rules and FAQs" hint="Shared with the AI provider for member questions. Leave out private staff notes and ticket details."><Textarea rows={7} maxLength={4000} value={c.ai.publicGuide} onChange={e=>cfg.update("ai",{publicGuide:e.target.value})} /></Field>
+            <Field label="Chat memory in minutes" hint="Per member and channel. Set to 0 to disable."><Input type="number" min={0} max={1440} value={c.ai.memoryMinutes} onChange={e=>cfg.update("ai",{memoryMinutes:Math.min(1440,Math.max(0,Math.floor(Number(e.target.value))))})} /></Field>
             <Field label="Custom instructions" hint="Added to the system prompt. Safety rules always apply: the AI can never take administrative actions itself."><Textarea value={c.ai.personality.customPrompt} maxLength={4000} rows={6} onChange={(e) => cfg.update("ai", { personality: { ...c.ai.personality, customPrompt: e.target.value } })} placeholder="e.g. You're the friendly mascot of a Minecraft server. The server IP is play.example.com." /></Field></div>
         </Card>
         <Card title="AI-powered features" className="span2">

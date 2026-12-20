@@ -46,11 +46,14 @@ export function CommandPalette({ guildId, allowed, open, onClose }: { guildId: s
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return items.filter((i) => i.group !== "Features").slice(0, 14);
+    if (!t) return items.filter((i) => i.group !== "Features");
     const words = t.split(/\s+/);
     return items.filter((i) => words.every((w) => `${i.label} ${i.hint ?? ""} ${i.keywords ?? ""}`.toLowerCase().includes(w))).slice(0, 20);
   }, [items, q]);
   useEffect(() => setHi(0), [q]);
+  useEffect(()=>{
+    if (open) document.querySelector(".palette-item.hi")?.scrollIntoView({block:"nearest"});
+  },[hi,open,q]);
 
   if (!open) return null;
   let lastGroup = "";
@@ -59,7 +62,7 @@ export function CommandPalette({ guildId, allowed, open, onClose }: { guildId: s
       <div className="palette" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Search">
         <div className="palette-input"><I.search /><input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pages, features and actions…"
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(shown.length - 1, h + 1)); }
+            if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.max(0, Math.min(shown.length - 1, h + 1))); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
             else if (e.key === "Enter" && shown[hi]) { e.preventDefault(); void shown[hi].run(); }
             else if (e.key === "Escape") onClose();

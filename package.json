@@ -15,7 +15,7 @@
     "build": "npm run build -w @moth/core && npm run build -w @moth/bot && npm run build -w @moth/dashboard",
     "build:core": "npm run build -w @moth/core",
     "typecheck": "npm run build -w @moth/core && npm run typecheck -w @moth/bot && npm run typecheck -w @moth/dashboard",
-    "test": "npm run build -w @moth/core && npm test -w @moth/core",
+    "test": "npm run build -w @moth/core && npm test -w @moth/core && npm run build -w @moth/bot && node --test apps/bot/embeds.test.mjs apps/bot/v2.test.mjs",
     "db:generate": "npm run db:generate -w @moth/core",
     "db:migrate": "npm run db:migrate -w @moth/core",
     "dev:bot": "npm run dev -w @moth/bot",

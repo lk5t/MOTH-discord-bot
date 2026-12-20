@@ -17,15 +17,23 @@ export function MessageEditor({ value, onChange, allowContent = true }: { value:
   const debounced = useDebounced(value, 350);
   useEffect(() => { api<MessageTemplate>(`/api/guilds/${guildId}/preview/message`, { body: { message: debounced } }).then(setPreview).catch(() => setPreview(debounced)); }, [debounced, guildId]);
   const fields = embed.fields ?? [];
+  const [drag, setDrag] = useState<number|null>(null);
+  function move(from:number,to:number) {
+    if (to<0 || to>=fields.length || from===to) return;
+    const next = fields.slice();
+    next.splice(to,0,...next.splice(from,1));
+    setEmbed({fields:next});
+  }
+  const chars = [embed.author,embed.title,embed.description,embed.footer,...fields.flatMap(f=>[f.name,f.value])].reduce((n,v)=>n+(v?.length??0),0);
   return (
     <div className="grid g2">
       <div className="stack">
         {allowContent && <Field label="Message text" hint="Supports placeholders and Discord markdown."><Textarea value={value.content ?? ""} maxLength={2000} onChange={(e) => onChange({ ...value, content: e.target.value || undefined })} /></Field>}
-        <div className="row between"><span className="field-label">Embed</span><Switch checked={hasEmbed} onChange={(v) => onChange({ ...value, embed: v ? { color: "#DC143C", title: "", description: "" } : undefined })} label="Use embed" /></div>
+        <div className="row between"><span className="field-label">Embed</span><Switch checked={hasEmbed} onChange={(v) => onChange({ ...value, embed: v ? { color: "#C9ACFF", title: "", description: "" } : undefined })} label="Use embed" /></div>
         {hasEmbed && <>
           <div className="grid" style={{ gridTemplateColumns: "1fr 110px" }}>
             <Field label="Title"><Input value={embed.title ?? ""} maxLength={256} onChange={(e) => setEmbed({ title: e.target.value || undefined })} /></Field>
-            <Field label="Colour"><Input type="color" value={embed.color?.startsWith("#") ? embed.color : `#${embed.color ?? "DC143C"}`} onChange={(e) => setEmbed({ color: e.target.value })} style={{ padding: 4, height: 38 }} /></Field>
+            <Field label="Colour"><Input type="color" value={embed.color?.startsWith("#") ? embed.color : `#${embed.color ?? "C9ACFF"}`} onChange={(e) => setEmbed({ color: e.target.value })} style={{ padding: 4, height: 38 }} /></Field>
           </div>
           <Field label="Description"><Textarea value={embed.description ?? ""} maxLength={4096} rows={5} onChange={(e) => setEmbed({ description: e.target.value || undefined })} /></Field>
           <div className="grid g2">
@@ -35,9 +43,14 @@ export function MessageEditor({ value, onChange, allowContent = true }: { value:
           <Field label="Footer"><Input value={embed.footer ?? ""} maxLength={2048} onChange={(e) => setEmbed({ footer: e.target.value || undefined })} /></Field>
           <div className="stack" style={{ gap: 8 }}>
             {fields.map((f, i) => (
-              <div key={i} className="grid" style={{ gridTemplateColumns: "1fr 1.4fr auto auto", alignItems: "center" }}>
-                <Input placeholder="Field name" value={f.name} onChange={(e) => setEmbed({ fields: fields.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
-                <Input placeholder="Value" value={f.value} onChange={(e) => setEmbed({ fields: fields.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} />
+              <div key={i} className="moth-field" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(drag!==null) move(drag,i);setDrag(null);}}>
+                <div className="row">
+                  <span draggable onDragStart={e=>{e.dataTransfer.setData("text/plain",String(i));setDrag(i)}} onDragEnd={()=>setDrag(null)} style={{cursor:"grab"}}>⠿ {i+1}</span>
+                  <button type="button" aria-label={`Move field ${i+1} up`} disabled={!i} onClick={()=>move(i,i-1)}>↑</button>
+                  <button type="button" aria-label={`Move field ${i+1} down`} disabled={i===fields.length-1} onClick={()=>move(i,i+1)}>↓</button>
+                </div>
+                <Input maxLength={256} placeholder="Field name" value={f.name} onChange={(e) => setEmbed({ fields: fields.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                <Input maxLength={1024} placeholder="Value" value={f.value} onChange={(e) => setEmbed({ fields: fields.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} />
                 <label className="row small faint"><input type="checkbox" checked={!!f.inline} onChange={(e) => setEmbed({ fields: fields.map((x, j) => (j === i ? { ...x, inline: e.target.checked } : x)) })} />inline</label>
                 <Button size="sm" variant="ghost" onClick={() => setEmbed({ fields: fields.filter((_, j) => j !== i) })} icon={<I.trash />} />
               </div>
@@ -49,6 +62,8 @@ export function MessageEditor({ value, onChange, allowContent = true }: { value:
       </div>
       <div>
         <div className="field-label" style={{ marginBottom: 6 }}>Preview</div>
+        {hasEmbed && <div className="moth-meter"><progress max={6000} value={chars} aria-label="Embed characters" /> {chars.toLocaleString()} / 6,000
+          {chars>6000 && <strong role="alert"> Shorten this embed before sending.</strong>}</div>}
         <DiscordPreview message={preview ?? value} />
       </div>
     </div>
@@ -60,12 +75,12 @@ export function DiscordPreview({ message }: { message: MessageTemplate }) {
   return (
     <div className="discord-preview">
       <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
-        <div className="avatar" style={{ background: "linear-gradient(135deg,#dc143c,#7a0b22)", display: "grid", placeItems: "center", width: 40, height: 40 }}>🦋</div>
+        <div className="avatar" style={{ background: "linear-gradient(135deg,#c9acff,#6a45a3)", display: "grid", placeItems: "center", width: 40, height: 40 }}>🦋</div>
         <div className="grow">
           <div><b style={{ color: "#fff" }}>MOTH</b> <span style={{ background: "#5865f2", color: "#fff", fontSize: 10, padding: "1px 4px", borderRadius: 3, marginLeft: 4 }}>APP</span> <span style={{ fontSize: 12, color: "#949ba4", marginLeft: 6 }}>Today</span></div>
           {message.content && <div style={{ whiteSpace: "pre-wrap" }}>{message.content}</div>}
           {e && (e.title || e.description || e.fields?.length) && (
-            <div className="embed" style={{ borderLeftColor: e.color ?? "#DC143C" }}>
+            <div className="embed" style={{ borderLeftColor: e.color ?? "#C9ACFF" }}>
               <div className="row" style={{ alignItems: "flex-start" }}>
                 <div className="grow">
                   {e.author && <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{e.author}</div>}

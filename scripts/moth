@@ -12,6 +12,17 @@ need_root() { [[ $EUID -eq 0 ]] || die "This command needs root. Try: sudo moth 
 cd "$MOTH_DIR"
 dc() { docker compose "$@"; }
 env_get() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true; }
+dashboard_origin() {
+  local url port
+  url="$(env_get DASHBOARD_URL)"; port="$(env_get DASHBOARD_PORT)"
+  if [[ "$url" =~ ^http://([^/:]+|\[[0-9A-Fa-f:]+\])(:[0-9]+)?/?$ ]]; then
+    url="http://${BASH_REMATCH[1]}:${port:-29468}"
+    url="${url%:80}"
+  elif [[ "$url" == https://* ]]; then
+    url="${url%/}"; url="${url%:443}"
+  fi
+  printf '%s' "${url%/}"
+}
 env_set() { # idempotent KEY=VALUE update of .env
   local tmp; tmp="$(mktemp)"
   if grep -qE "^$1=" .env; then awk -v k="$1" -v v="$2" -F= '$1==k {print k"="v; next} {print}' .env >"$tmp" && cat "$tmp" >.env
@@ -149,8 +160,8 @@ case "$cmd" in
     ;;
   config) need_root "$cmd"; "${EDITOR:-nano}" .env && read -r -p "Restart MOTH to apply? [Y/n] " a </dev/tty && [[ "${a:-y}" =~ ^[Yy] ]] && dc up -d --force-recreate bot dashboard ;;
   url)
-    echo "Dashboard:  $(env_get DASHBOARD_URL)"
-    echo "OAuth redirect (add in Discord portal): $(env_get DASHBOARD_URL)/api/auth/callback"
+    echo "Dashboard:  $(dashboard_origin)"
+    echo "OAuth redirect (add in Discord portal): $(dashboard_origin)/api/auth/callback"
     echo "Invite:     https://discord.com/oauth2/authorize?client_id=$(env_get DISCORD_CLIENT_ID)&permissions=8&scope=bot%20applications.commands"
     ;;
   version) echo "MOTH $(env_get MOTH_VERSION) · build $(env_get MOTH_INSTALLED_REF | cut -c1-12) · $(docker compose version --short 2>/dev/null | sed 's/^/compose /')" ;;
@@ -167,7 +178,7 @@ case "$cmd" in
       (( (${flags:-0} & (1<<15 | 1<<14)) )) && ok "Server Members intent enabled" || bad "Enable 'Server Members Intent' on the Bot tab"
       (( (${flags:-0} & (1<<19 | 1<<18)) )) && ok "Message Content intent enabled" || bad "Enable 'Message Content Intent' on the Bot tab"
       # Dashboard login and "Verify with Discord" both need this exact redirect in the Developer Portal.
-      want="$(env_get DASHBOARD_URL)"; want="${want%/}/api/auth/callback"
+      want="$(dashboard_origin)"; want="${want%/}/api/auth/callback"
       if printf '%s' "$app" | grep -qF "\"${want}\""; then ok "OAuth2 redirect registered ($want)"
       else bad "OAuth2 redirect missing — add ${B}${want}${Z} in the Developer Portal → OAuth2 → Redirects (login and Verify fail with 'Invalid OAuth2 redirect_uri' until you do)"; fi
     fi

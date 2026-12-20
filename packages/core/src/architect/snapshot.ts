@@ -18,6 +18,7 @@ export interface SnapshotChannel {
 
 export interface GuildSnapshot {
   id: string; name: string; iconUrl?: string | null; ownerId: string; memberCount: number;
+  defaultMessageNotifications?: number;
   verificationLevel: number; botRoleId?: string | null; botHighestPosition?: number;
   roles: SnapshotRole[]; channels: SnapshotChannel[];
   /** Other bot accounts in the server (MOTH itself excluded). */
