@@ -553,6 +553,17 @@ r("POST", "commands/generate", async (ctx) => { requireLevel(ctx, "admin"); cons
 r("POST", "commands/sync", async (ctx) => { requireLevel(ctx, "admin"); return json(await bot(`/guilds/${ctx.guildId}/commands/sync`, { body: {} })); });
 
 // ───────── Members ─────────
+r("GET","bulk-role",async ctx=>{
+  requireLevel(ctx,"admin");
+  return json(await bot(`/guilds/${ctx.guildId}/bulk-role?actorId=${ctx.userId}`));
+});
+r("POST","bulk-role",async ctx=>{
+  requireLevel(ctx,"admin");
+  const b=await body(ctx.req,z.object({roleId:z.string().regex(/^\d{15,22}$/),action:z.enum(["preview","apply","stop"]),id:z.string().uuid().optional()}));
+  const result=await bot(`/guilds/${ctx.guildId}/bulk-role`,{body:{...b,actorId:ctx.userId}});
+  if (b.action!=="preview") await audit(ctx,`members.bulk-role.${b.action}`,b.roleId,{job:b.id});
+  return json(result);
+});
 r("GET", "members", async (ctx) => { requireLevel(ctx, "moderator"); return json(await bot(`/guilds/${ctx.guildId}/members?q=${encodeURIComponent(ctx.query.get("q") ?? "")}&limit=50`)); });
 r("GET", "members/:userId", async (ctx) => {
   requireLevel(ctx, "moderator");

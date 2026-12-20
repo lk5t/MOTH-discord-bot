@@ -3,6 +3,7 @@ import { describeSource, sendLatest } from "../modules/feeds.js";
 import { sendScheduledPost } from "../modules/botTools.js";
 import { publishApplicationPanel } from "../modules/applications.js";
 import { lastAutopilotRun, runAutopilot } from "../modules/autopilot.js";
+import { bulkAction, bulkStatus } from "../modules/bulkRoles.js";
 import { grant } from "../modules/welcome.js";
 import { backupCount, checkBackups, controlPull, coverage, knownRoleNames, postBackupPanel, trackMember, previewPull, pullStatus, startPull, syncBackupRoles } from "../modules/memberBackup.js";
 import { statsValues } from "../modules/channelTools.js";
@@ -72,6 +73,12 @@ route("GET", "/v1/guilds/:guildId/overview", async ({ guild }) => ({
 route("GET", "/v1/guilds/:guildId/snapshot", async ({ guild }) => captureSnapshot(guild));
 route("GET", "/v1/guilds/:guildId/channels", async ({ guild }) => guild.channels.cache.filter((c) => !c.isThread()).map((c) => ({ id: c.id, name: c.name, type: ChannelType[c.type], parentId: c.parentId, position: "rawPosition" in c ? c.rawPosition : 0, text: c.isTextBased() })));
 route("GET", "/v1/guilds/:guildId/roles", async ({ guild }) => guild.roles.cache.sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name, color: r.hexColor, position: r.position, managed: r.managed, everyone: r.id === guild.id, members: r.members.size, editable: r.editable })));
+route("GET","/v1/guilds/:guildId/bulk-role",async ({guild,query})=>({job:bulkStatus(guild,query.get("actorId")??"")}));
+route("POST","/v1/guilds/:guildId/bulk-role",async ({guild,body})=>{
+  const b=z.object({actorId:z.string(),roleId:z.string().regex(/^\d{15,22}$/),action:z.enum(["preview","apply","stop"]),id:z.string().optional()}).parse(body);
+  try { return {job:await bulkAction(guild,b.actorId,b.action,b.roleId,b.id)}; }
+  catch(e) { throw new HttpError(400,e instanceof Error?e.message:"Unable to start role assignment."); }
+});
 route("GET", "/v1/guilds/:guildId/members", async ({ guild, query }) => {
   const q = query.get("q")?.trim(); const limit = Math.min(100, Number(query.get("limit") ?? 50));
   const members = q ? await guild.members.search({ query: q, limit }) : await guild.members.fetch({ limit });

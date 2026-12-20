@@ -16,7 +16,7 @@ export const AREAS: Area[] = [
   { key:"safety", label:"Safety", icon:"security", pages:[
     {key:"moderation",label:"Moderation",keywords:"cases warns bans automod appeals"},
     {key:"security",label:"Security",keywords:"raid lockdown verification scam reputation anti-nuke"},
-    {key:"members",label:"Members",keywords:"users profiles roles"},
+    {key:"members",label:"Members",keywords:"users profiles roles give everyone bulk assign verified"},
     {key:"pull",label:"Member backups",keywords:"member pull restore join servers for you invite rebuild migrate move server"},
   ]},
   { key:"community", label:"Community", icon:"members", pages:[

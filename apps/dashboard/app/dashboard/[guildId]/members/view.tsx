@@ -4,14 +4,16 @@ import { ACHIEVEMENTS, levelFromXp } from "@moth/core/shared";
 import { useGuild } from "@/components/guild";
 import { api, fmtDate, fmtNum, timeAgo, useApi, useDebounced } from "@/components/hooks";
 import { Button, Card, Chip, Empty, Field, Input, Modal, NumberInput, PageHead, Progress, Select, Skeleton, Tabs, useConfirm, useToast } from "@/components/ui";
+import { BulkRole } from "./bulk-role";
 import { RoleMulti } from "@/components/pickers";
 
 type Member = { id: string; username: string; displayName: string; avatar: string; bot: boolean; joinedAt: string | null; createdAt: string; roles: { id: string; name: string; color: string }[]; timedOutUntil: string | null };
 type Detail = { live: { inGuild: boolean; banned: boolean; user: { id: string; username: string; avatar: string; createdAt: string } | null; displayName?: string; joinedAt?: string; roles?: string[]; timedOutUntil?: string | null } | null; cases: { id: number; caseNumber: number; type: string; reason: string | null; active: boolean; createdAt: string }[]; levels: { xp: number; level: number; messages: number; voiceMinutes: number } | null; economy: { balance: number; streak: number } | null; achievements: { key: string; unlockedAt: string }[] };
 
 export function MembersView() {
-  const [tab, setTab] = useState<"members" | "leaderboard">("members");
-  return <><PageHead title="Members" description="Search members, review history, manage roles and take action." /><Tabs value={tab} onChange={setTab} tabs={[{ value: "members", label: "Members" }, { value: "leaderboard", label: "Leaderboards" }]} />{tab === "members" ? <List /> : <Leaderboard />}</>;
+  const {can,guildId}=useGuild();
+  const [tab, setTab] = useState<"members" | "bulk" | "leaderboard">("members");
+  return <><PageHead title="Members" description="Search members, review history, manage roles and take action." /><Tabs value={tab} onChange={setTab} tabs={[{ value: "members", label: "Members" }, ...(can("admin")?[{value:"bulk" as const,label:"Give everyone a role"}]:[]), { value: "leaderboard", label: "Leaderboards" }]} />{tab === "members" ? <List /> : tab==="bulk" && can("admin") ? <BulkRole key={guildId}/> : <Leaderboard />}</>;
 }
 
 function List() {

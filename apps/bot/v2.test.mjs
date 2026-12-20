@@ -87,6 +87,57 @@ test("progress meters reserve 100% for completed levels",async()=>{
   assert.match(bar(-1,0),/ 0%$/);
 });
 
+test("bulk role preview covers all pages and only assigns confirmed missing human roles",async()=>{
+  const {bulkAction,bulkStatus}=await import("./dist/modules/bulkRoles.js");
+  const {Collection,PermissionsBitField,PermissionFlagsBits:P}=await import("discord.js");
+  const {defaultGuildConfig}=await import("@moth/core");
+  const cfg=defaultGuildConfig();
+  cfg.verification.verifiedRoleId="r";
+  const policy=async()=>({cfg,staff:[]});
+  const permissions=new PermissionsBitField(P.ManageRoles);
+  const role={editable:true,name:"Verified",permissions:new PermissionsBitField()};
+  const actor={id:"a",permissions,roles:{highest:{comparePositionTo:()=>1}}};
+  const assigned=[];
+  const people=new Collection(Array.from({length:1002},(_,i)=>{
+    const id=String(i+1);
+    return [id,{id,user:{bot:i===1},roles:{cache:new Map(i<1000?[["r",role]]:[]),add:async r=>assigned.push([id,r])}}];
+  }));
+  const guild={id:"guild",roles:{cache:new Map([["r",role]])},channels:{cache:new Collection()},
+    members:{me:{permissions},cache:new Map([["a",actor]]),fetch:async k=>typeof k==="string"?people.get(k):actor,
+      list:async({after,limit})=>new Collection([...people].slice(+after,+after+limit))}};
+  const run=(action,id)=>bulkAction(guild,"a",action,"r",id,policy);
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const {id}=await run("preview");
+  await tick();
+  const status=()=>bulkStatus(guild,"a");
+  assert.equal(status().total,2);
+  assert.equal(status().existing,999);
+  assert.equal(status().bots,1);
+  assert.equal(status().verified,true);
+  assert.deepEqual(assigned,[]);
+  await assert.rejects(run("apply","stale"));
+  await assert.rejects(bulkAction(guild,"other","apply","r",id,policy));
+  people.get("1002").roles.cache.set("r",role);
+  await run("apply",id);
+  await tick();
+  assert.deepEqual(assigned,[["1001","r"]]);
+  assert.equal(status().skipped,1);
+  assert.equal(status().state,"done");
+  await assert.rejects(run("apply",id));
+  const next=await run("preview");
+  await tick();
+  await run("apply",next.id);
+  await run("stop",next.id);
+  await tick();
+  assert.equal(status().state,"cancelled");
+  assert.equal(assigned.length,1);
+  role.permissions.add(P.Administrator);
+  await assert.rejects(run("preview"),/management/);
+  role.permissions.remove(P.Administrator);
+  actor.roles.highest.comparePositionTo=()=>0;
+  await assert.rejects(run("preview"),/higher role/);
+});
+
 test("status colours remain distinct from server branding",async()=>{
   const {ok,fail,followsAccent}=await import("./dist/lib/embeds.js");
   const colors=[ok("Saved"),fail("Failed")].map(e=>e.toJSON().color);
